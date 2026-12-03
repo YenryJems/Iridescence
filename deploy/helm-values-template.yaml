@@ -1,0 +1,69 @@
+# CONT Kubernetes Helm Values Template for DS2 EcoPulse
+# Replace placeholder image, ingress host, and secret references before deploying to CONT.
+
+replicaCount: 1
+
+image:
+  repository: registry.ds2-sandbox.example.eu/ds2-ecopulse
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8000
+  targetPort: 8000
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  hosts:
+    - host: ecopulse.ds2-sandbox.example.eu
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: ecopulse-tls
+      hosts:
+        - ecopulse.ds2-sandbox.example.eu
+
+env:
+  USE_MOCK_DATA: "false"
+  GEMINI_MODEL: "gemini-4-hydrogen"
+  DS2_CONNECTOR_BASE_URL: "https://connector.ds2-sandbox.example.eu"
+
+# Reference an existing Kubernetes Secret (never commit raw API keys to git)
+secretEnvRefs:
+  - name: GEMINI_API_KEY
+    secretName: ecopulse-secrets
+    secretKey: GEMINI_API_KEY
+  - name: DS2_CONNECTOR_API_KEY
+    secretName: ecopulse-secrets
+    secretKey: DS2_CONNECTOR_API_KEY
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+livenessProbe:
+  httpGet:
+    path: /api/health
+    port: 8000
+  initialDelaySeconds: 15
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /api/health
+    port: 8000
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3

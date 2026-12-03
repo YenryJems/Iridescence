@@ -1,0 +1,66 @@
+[
+  {
+    "station_id": "LJ-AIR-01",
+    "timestamp": "2026-12-03T07:00:00Z",
+    "pm25_ug_m3": 14.2,
+    "no2_ppb": 22.5,
+    "humidity_pct": 68.0,
+    "status": "active"
+  },
+  {
+    "station_id": "LJ-AIR-02",
+    "timestamp": "2026-12-03T08:00:00Z",
+    "pm25_ug_m3": 16.8,
+    "no2_ppb": 25.1,
+    "humidity_pct": 66.5,
+    "status": "active"
+  },
+  {
+    "station_id": "LJ-AIR-03",
+    "timestamp": "2025-01-15T08:00:00Z",
+    "pm25_ug_m3": 19.4,
+    "no2_ppb": 28.0,
+    "humidity_pct": 71.2,
+    "status": "stale_cache"
+  },
+  {
+    "station_id": "LJ-AIR-04",
+    "timestamp": "2026-12-03T09:30:00Z",
+    "pm25_ug_m3": 15.1,
+    "no2_ppb": 21.8,
+    "humidity_pct": 64.0,
+    "status": "active"
+  },
+  {
+    "station_id": "LJ-AIR-05",
+    "timestamp": "2026-12-03T10:15:00Z",
+    "pm25_ug_m3": 185.4,
+    "no2_ppb": 29.2,
+    "humidity_pct": 62.8,
+    "status": "alert"
+  },
+  {
+    "station_id": "LJ-AIR-06",
+    "timestamp": "2026-12-03T11:00:00Z",
+    "pm25_ug_m3": 13.7,
+    "no2_ppb": 19.6,
+    "humidity_pct": 65.3,
+    "status": "active"
+  },
+  {
+    "station_id": "LJ-AIR-07",
+    "timestamp": "2026-12-03T12:00:00Z",
+    "pm25_ug_m3": 17.5,
+    "no2_ppb": 24.3,
+    "humidity_pct": 63.9,
+    "status": "active"
+  },
+  {
+    "station_id": "LJ-AIR-08",
+    "timestamp": "2026-12-03T13:00:00Z",
+    "pm25_ug_m3": 15.9,
+    "no2_ppb": 23.0,
+    "humidity_pct": 67.1,
+    "status": "active"
+  }
+]

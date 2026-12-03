@@ -1,0 +1,9 @@
+services:
+  ecopulse:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - USE_MOCK_DATA=true
+    volumes:
+      - ./backend/config/datasets.json:/app/backend/config/datasets.json:ro

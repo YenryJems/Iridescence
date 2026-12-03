@@ -1,0 +1,38 @@
+{
+  "_comment": "Declarative DS2 Pilot Dataset Registry. Replace these 3 placeholder entries with the 15 real DS2 pilot endpoints and DARC metadata at hackathon kick-off.",
+  "datasets": [
+    {
+      "id": "pilot_agri_demo",
+      "name": "Example Pilot A — Smart Irrigation Telemetry",
+      "region": "Thessaly, GR (Placeholder)",
+      "domain": "agriculture",
+      "endpoint_path": "/api/v1/connector/data/pilot-agri-demo",
+      "agreement_id": "urn:ds2:agreement:placeholder-agri-001",
+      "mock_fixture_file": "pilot_agri_demo.json",
+      "description": "Placeholder agricultural sensor stream (soil moisture, ambient temperature, irrigation flow) for mock-mode testing prior to kick-off.",
+      "is_placeholder": true
+    },
+    {
+      "id": "pilot_urban_air_demo",
+      "name": "Example Pilot B — Urban Air Quality Network",
+      "region": "Ljubljana, SI (Placeholder)",
+      "domain": "environment",
+      "endpoint_path": "/api/v1/connector/data/pilot-urban-air-demo",
+      "agreement_id": "urn:ds2:agreement:placeholder-air-002",
+      "mock_fixture_file": "pilot_urban_air_demo.json",
+      "description": "Placeholder urban environmental monitoring feed (PM2.5, NO2, humidity, station status) for mock-mode testing prior to kick-off.",
+      "is_placeholder": true
+    },
+    {
+      "id": "pilot_water_grid_demo",
+      "name": "Example Pilot C — Municipal Water Grid Sensors",
+      "region": "Cluj-Napoca, RO (Placeholder)",
+      "domain": "water",
+      "endpoint_path": "/api/v1/connector/data/pilot-water-grid-demo",
+      "agreement_id": "urn:ds2:agreement:placeholder-water-003",
+      "mock_fixture_file": "pilot_water_grid_demo.json",
+      "description": "Placeholder municipal distribution pressure, flow rate, and turbidity telemetry for mock-mode testing prior to kick-off.",
+      "is_placeholder": true
+    }
+  ]
+}

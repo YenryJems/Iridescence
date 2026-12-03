@@ -1,0 +1,90 @@
+{
+  "metadata": {
+    "pilot": "placeholder",
+    "source": "ds2-mock",
+    "region": "Thessaly, GR",
+    "unit_system": "metric"
+  },
+  "records": [
+    {
+      "sensor_id": "AGRI-THESS-01",
+      "zone": "north-orchard",
+      "timestamp": "2026-12-03T06:00:00Z",
+      "readings": {
+        "soil_moisture_pct": 28.4,
+        "ambient_temp_c": 21.8,
+        "irrigation_flow_lpm": 12.4
+      }
+    },
+    {
+      "sensor_id": "AGRI-THESS-02",
+      "zone": "north-orchard",
+      "timestamp": "2026-12-03T07:15:00Z",
+      "readings": {
+        "soil_moisture_pct": 31.2,
+        "ambient_temp_c": 22.4,
+        "irrigation_flow_lpm": 13.1
+      }
+    },
+    {
+      "sensor_id": "AGRI-THESS-03",
+      "zone": "east-vineyard",
+      "timestamp": "2026-12-03T08:30:00Z",
+      "readings": {
+        "soil_moisture_pct": 26.8,
+        "ambient_temp_c": 22.9,
+        "irrigation_flow_lpm": 11.8
+      }
+    },
+    {
+      "sensor_id": "AGRI-THESS-04",
+      "zone": "east-vineyard",
+      "timestamp": "2026-12-03T09:45:00Z",
+      "readings": {
+        "soil_moisture_pct": null,
+        "ambient_temp_c": 23.5,
+        "irrigation_flow_lpm": 14.2
+      }
+    },
+    {
+      "sensor_id": "AGRI-THESS-05",
+      "zone": "south-greenhouse",
+      "timestamp": "2026-12-03T10:30:00Z",
+      "readings": {
+        "soil_moisture_pct": 29.5,
+        "ambient_temp_c": 24.0,
+        "irrigation_flow_lpm": 12.9
+      }
+    },
+    {
+      "sensor_id": "AGRI-THESS-06",
+      "zone": "south-greenhouse",
+      "timestamp": "2026-12-03T11:15:00Z",
+      "readings": {
+        "soil_moisture_pct": 33.1,
+        "ambient_temp_c": 23.2,
+        "irrigation_flow_lpm": 148.5
+      }
+    },
+    {
+      "sensor_id": "AGRI-THESS-07",
+      "zone": "west-olive-grove",
+      "timestamp": "2026-12-03T12:00:00Z",
+      "readings": {
+        "soil_moisture_pct": 27.9,
+        "ambient_temp_c": 22.6,
+        "irrigation_flow_lpm": 13.6
+      }
+    },
+    {
+      "sensor_id": "AGRI-THESS-08",
+      "zone": "west-olive-grove",
+      "timestamp": "2026-12-03T13:00:00Z",
+      "readings": {
+        "soil_moisture_pct": 30.6,
+        "ambient_temp_c": 21.9,
+        "irrigation_flow_lpm": 12.1
+      }
+    }
+  ]
+}

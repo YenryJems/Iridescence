@@ -1,0 +1,63 @@
+{
+  "data": {
+    "items": [
+      {
+        "node_id": "CLJ-WATER-101",
+        "recorded_at": "2026-12-03T06:30:00Z",
+        "pressure_bar": 3.85,
+        "flow_rate_m3h": 42.6,
+        "turbidity_ntu": 0.42
+      },
+      {
+        "node_id": "CLJ-WATER-102",
+        "recorded_at": "2026-12-03T07:30:00Z",
+        "pressure_bar": 3.92,
+        "flow_rate_m3h": 44.1,
+        "turbidity_ntu": 0.38
+      },
+      {
+        "node_id": "CLJ-WATER-103",
+        "recorded_at": "2026-12-03T08:30:00Z",
+        "pressure_bar": 3.78,
+        "flow_rate_m3h": 40.9,
+        "turbidity_ntu": null
+      },
+      {
+        "node_id": "CLJ-WATER-104",
+        "recorded_at": "2026-12-03T09:30:00Z",
+        "pressure_bar": 4.05,
+        "flow_rate_m3h": 46.3,
+        "turbidity_ntu": 0.45
+      },
+      {
+        "node_id": "CLJ-WATER-105",
+        "recorded_at": "2026-12-03T10:30:00Z",
+        "pressure_bar": 3.88,
+        "flow_rate_m3h": 43.2,
+        "turbidity_ntu": 0.40
+      },
+      {
+        "node_id": "CLJ-WATER-106",
+        "recorded_at": "2026-12-03T11:30:00Z",
+        "pressure_bar": 3.95,
+        "flow_rate_m3h": 45.0,
+        "turbidity_ntu": 0.36
+      },
+      {
+        "node_id": "CLJ-WATER-107",
+        "recorded_at": "2026-12-03T12:15:00Z",
+        "pressure_bar": 3.81,
+        "flow_rate_m3h": 41.7,
+        "turbidity_ntu": 0.44
+      },
+      {
+        "node_id": "CLJ-WATER-108",
+        "recorded_at": "2026-12-03T13:15:00Z",
+        "pressure_bar": 3.90,
+        "flow_rate_m3h": 43.8,
+        "turbidity_ntu": 0.39
+      }
+    ]
+  },
+  "page": 1
+}
