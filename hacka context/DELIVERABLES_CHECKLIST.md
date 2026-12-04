@@ -1,0 +1,112 @@
+# DS2 EcoPulse — Master Deliverables Checklists
+
+Use this checklist to track every Core and Bonus deliverable required by the **DS2 Hackathon** (`ds2-eu/HackathonDS2`).
+
+---
+
+## Track A — Core: Agent Module Alignment (`DS2Skellyton`)
+
+- [ ] **Per-offer URL & raw `Authorization` header support** in `backend/connector/client.py` (do not force `Bearer ` prefix; allow per-dataset `endpoint_url` and `auth_token_env`).
+- [ ] **Pagination & time-range query params** (`page`, `pageSize`, `fromTime`, `toTime`) supported in `backend/connector/client.py`, `backend/config/datasets.json`, and `backend/agent/tools.py`.
+- [ ] **Pagination metadata surfaced** (`page`, `pageSize`, `total`) in `tool_trace` summary when returned by a paginated DS2 offer.
+- [ ] **Live Gemini API configured** (`GEMINI_API_KEY` set in local `backend/.env`, `GEMINI_MODEL=gemini-4-hydrogen`, verified `mode: "gemini"` in `POST /api/chat`).
+- [ ] **Mock-mode fallback still works** (`USE_MOCK_DATA=true`) as an offline safety net during demo recording.
+- [ ] **Zero hardcoded pilot names/schemas** in `backend/agent/`, `backend/connector/normalizer.py`, and `frontend/src/`.
+
+---
+
+## Track B — Core: DS2 Local Catalog Data Retrieval
+
+- [ ] Logged into **DS2 Portal** with hackathon-day credentials.
+- [ ] Opened **Dash -> Local Catalog -> Consumer -> My Acquired Assets**.
+- [ ] For each selected Data Offer:
+  - [ ] Clicked **Data Offer -> Request Access**.
+  - [ ] Selected **Use Saved Agreement -> Transfer with Saved Agreement -> Fetch Data**.
+  - [ ] Copied **Endpoint URL** and **Authorization Token** from **API Access Details**.
+  - [ ] Verified endpoint with `curl -X GET "<ENDPOINT_URL>?page=1&pageSize=100" -H "Authorization: <TOKEN>"`.
+  - [ ] Confirmed payload structure (flat array, nested object, or paginated `items`) normalizes cleanly in `normalizer.py`.
+- [ ] Stored all Authorization Tokens in local `backend/.env` only (never committed to git).
+- [ ] Registered all real pilot offers in `backend/config/datasets.json` with `"is_placeholder": false`.
+- [ ] Followed DS2 data retrieval best practices:
+  - [ ] No full-table downloads of large offers (capped `pageSize` at `100`–`200`).
+  - [ ] Used `fromTime`/`toTime` filters where supported.
+  - [ ] Avoided unnecessary repeated polling.
+
+---
+
+## Track C — Core: End-to-End Functional Verification
+
+- [ ] `GET /api/health` returns `200 OK` with `use_mock_data: false`, `llm_configured: true`, and accurate `dataset_count`.
+- [ ] `GET /api/datasets` returns all real registered DS2 pilot offers.
+- [ ] Frontend dynamically renders all registered pilots and auto-generated quick-prompt chips.
+- [ ] **Single-pilot query** returns accurate plain-language summary + populated `tool_trace` (endpoint, latency, quality score/flags, Table & JSON preview).
+- [ ] **Cross-pilot comparison query** fetches 2+ live DS2 offers and compares metrics/health side-by-side.
+- [ ] **Data quality audit** detects missing values, stale timestamps, or outliers on live data.
+- [ ] **Multilingual toggle** verified in **EN**, **EL**, **SL**, and **RO**.
+- [ ] **Persona selector** verified across **Field Operator**, **City Officer**, and **Analyst**.
+
+---
+
+## Track D — Bonus: CONT Helm Chart (`ds2modulebase4`)
+
+> ⚠️ **Important (from organizer guide):** Strictly lowercase names only (no camelCase/PascalCase). No debugging process is provided for this bonus step — test the container locally first!
+
+- [ ] Single-container Docker image builds and runs cleanly on port `8000`:
+  - [ ] `docker build -t ecopulsecomponent1:0.0.1 .`
+  - [ ] `docker run -p 8000:8000 --env-file backend/.env ecopulsecomponent1:0.0.1`
+  - [ ] Verified UI at `http://localhost:8000/` and API at `http://localhost:8000/api/health`.
+- [ ] Created Helm chart folder `deploy/ecopulse/` from `hacka context/chart/hackathonmodule/`.
+- [ ] Replaced every occurrence of `hackathonmodule` with lowercase `ecopulse`:
+  - [ ] `deploy/ecopulse/Chart.yaml` (`name: ecopulse`, `annotations.category: "Hackathon"`, `annotations.frontendUrlPrefix: "ecopulsecomponent1"`).
+  - [ ] `deploy/ecopulse/templates/_helpers.tpl`.
+  - [ ] Renamed template to `deploy/ecopulse/templates/ecopulsecomponent1.yaml`.
+  - [ ] `deploy/ecopulse/values.yaml` (`ecopulsecomponent1.config` populated with non-secret defaults).
+- [ ] Verified `HelmRelease` values in `deploy/ecopulse/templates/ecopulsecomponent1.yaml`:
+  - [ ] `apiVersion: helm.toolkit.fluxcd.io/v2` / `kind: HelmRelease`
+  - [ ] `spec.chart.spec.chart: ./charts/ds2modulebase4` (`version: '1.0.0'`, `sourceRef: ds2charts` in `ds2`)
+  - [ ] `app.name: ecopulsecomponent1` (lowercase only)
+  - [ ] `app.port: 8000`
+  - [ ] `app.env: true`
+  - [ ] `image.name: ecopulsecomponent1`
+  - [ ] `image.tag: "0.0.1"` (always tagged, never `:latest`)
+  - [ ] `service.port: 8080`
+  - [ ] `module.name: {{ .Release.Name }}`
+  - [ ] `{{- toYaml .Values.ecopulsecomponent1 | nindent 4 }}`
+
+---
+
+## Track E — Bonus: DS2 Module Marketplace Publishing
+
+- [ ] Zipped the contents of the chart folder (`deploy/ecopulse/*` -> `ecopulse-chart.zip`).
+- [ ] Exported Docker image as `.tar`: `docker save -o ecopulsecomponent1.tar ecopulsecomponent1:0.0.1`.
+- [ ] Logged into DS2 Module Marketplace (`https://marketplacefrontend.central.ds2.icelab.cloud/`).
+- [ ] Published `ecopulse` as an **on-premise asset** (per DS2 Portal docs).
+- [ ] Captured **screenshot/snapshot** of the agent in the Marketplace pending approval.
+- [ ] Opened **GitHub Issue** in `https://github.com/ds2-eu/HackathonDS2` *(required to be considered!)*:
+  - [ ] Title: `Marketplace Published Agent ecopulse`
+  - [ ] Included GitHub username and deployment env parameters list.
+  - [ ] Attached Marketplace pending-approval screenshot.
+- [ ] Shared secret API keys (`GEMINI_API_KEY` + DS2 offer tokens) securely with mentors (via email to **Elias** alongside the demo video, NOT in the public GitHub issue).
+
+---
+
+## Track F — Bonus: DS2 Hackathon Sandbox Verification
+
+- [ ] Requested deployment from DS2 Hackathon mentors/support after Marketplace upload + GitHub issue.
+- [ ] Tested live deployed sandbox URL: `https://ecopulsecomponent1.hackathon.ds2.icelab.cloud`.
+- [ ] Verified `/api/health`, `/api/datasets`, and live `/api/chat` in the deployed sandbox.
+
+---
+
+## Track G — Core: 4-Minute Demo Video & Final Security Gate
+
+- [ ] **4-Minute Demo Video** recorded and edited (<= 4:00) covering:
+  - [ ] Problem statement & DS2 EcoPulse value for non-technical users.
+  - [ ] Live DS2 Local Catalog data retrieval + Tool Trace + Data Quality badges.
+  - [ ] Cross-pilot comparison across real DS2 offers.
+  - [ ] Multilingual toggle (`EN` / `EL` / `SL` / `RO`) and Persona switching.
+  - [ ] Config-driven adaptability (`datasets.json`) + CONT Helm Chart / Marketplace / Sandbox.
+- [ ] **Final Security & Git Hygiene Gate:**
+  - [ ] Confirmed `git status` contains zero `.env` files, zero Authorization Tokens, and zero `GEMINI_API_KEY` values.
+  - [ ] Confirmed `hacka context/` and `agent/` are handled as desired before pushing.
+  - [ ] Submitted final demo video, repository link, and Marketplace issue before deadline.
