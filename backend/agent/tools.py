@@ -259,7 +259,11 @@ async def _fetch_and_normalize_one(
     fetch_result = await client.fetch_dataset(dataset, **call_kwargs)
     if fetch_result.get("status") != "ok" or fetch_result.get("raw_payload") is None:
         return fetch_result, None
-    normalized = normalize_payload(fetch_result["raw_payload"])
+    is_historical = str(dataset.get("dataset_type", "live")).strip().lower() == "historical"
+    normalized = normalize_payload(
+        fetch_result["raw_payload"],
+        check_staleness=not is_historical,
+    )
     _FETCH_CACHE[cache_key] = (now, fetch_result, normalized)
     return fetch_result, normalized
 
@@ -401,6 +405,7 @@ async def fetch_dataset(
         "record_count": normalized.get("record_count", 0),
         "columns": normalized.get("columns", []),
         "numeric_stats": normalized.get("numeric_stats", {}),
+        "imputation": normalized.get("imputation"),
         "sample_rows": clean_samples,
     }
     if raw_vs_clean is not None:

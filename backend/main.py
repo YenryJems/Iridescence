@@ -102,7 +102,7 @@ async def health() -> dict[str, Any]:
     datasets = load_datasets()
     return {
         "status": "ok",
-        "service": "DS2 EcoPulse",
+        "service": "Iridescence",
         "use_mock_data": settings.USE_MOCK_DATA,
         "llm_configured": settings.is_llm_configured(),
         "dataset_count": len(datasets),
