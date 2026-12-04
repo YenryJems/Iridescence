@@ -1,6 +1,6 @@
-# DS2 EcoPulse — Inter-Data Space AI Insights
+# Iridescence — Precision Agriculture AI Copilot (DS2 IDT)
 
-**DS2 EcoPulse** is a config-driven, multilingual AI insights dashboard built over the **DS2 Inter-Data Space Technology (IDT)** sandbox. Non-technical operators, city officers, and analysts can query cross-domain environmental and operational telemetry, verify data quality, and inspect live DS2 Connector tool traces without writing code or SQL.
+**Iridescence** is a config-driven, multilingual Precision Agriculture AI insights dashboard built over the **DS2 Inter-Data Space Technology (IDT)** sandbox. Farmers, agronomists, and regional water officers can query cross-domain agricultural and environmental telemetry, inspect visual aids, verify data quality, and audit live DS2 Connector tool traces without writing code or SQL.
 
 Everything—from agent tool routing to UI dataset cards and quick-prompt chips—reads dynamically from [`backend/config/datasets.json`](backend/config/datasets.json), allowing seamless onboarding of all 15 DS2 pilot datasets at hackathon kick-off with zero code changes.
 
@@ -40,7 +40,7 @@ DS2Skellyton/
 │   ├── tailwind.config.js           # Tailwind CSS configuration
 │   ├── vite.config.js               # Vite dev server with /api proxy to :8000
 │   └── src/
-│       ├── App.jsx                  # Main 2-column EcoPulse dashboard state & layout
+│       ├── App.jsx                  # Main 2-column Iridescence dashboard state & layout
 │       ├── api.js                   # Typed fetch helpers (/api/health, /api/datasets, /api/chat)
 │       ├── index.css                # Tailwind entrypoint & scrollbar styles
 │       ├── main.jsx                 # React root mount

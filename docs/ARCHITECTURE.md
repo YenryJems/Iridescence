@@ -1,7 +1,7 @@
-# DS2 EcoPulse — System Architecture & API Contract
+# Iridescence — System Architecture & API Contract
 
 ## Overview
-**DS2 EcoPulse** is a config-driven AI insights layer over the DS2 Inter-Data Space Technology (IDT) sandbox. Zero dataset schemas, field names, or endpoint URLs are hardcoded in the core agent or frontend—everything reads dynamically from `backend/config/datasets.json`.
+**Iridescence** is a config-driven AI insights layer over the DS2 Inter-Data Space Technology (IDT) sandbox. Zero dataset schemas, field names, or endpoint URLs are hardcoded in the core agent or frontend—everything reads dynamically from `backend/config/datasets.json`.
 
 ## Data Flow
 
@@ -13,7 +13,7 @@ flowchart LR
     ORCH --> REG[(datasets.json<br/>Declarative Registry)]
     ORCH --> TOOLS[Agent Tools<br/>list / fetch / compare / quality]
     TOOLS --> CONN[DS2 Connector Client<br/>httpx Async + Mock Fallback]
-    CONN -->|USE_MOCK_DATA=false| DS2[Live DS2 Connector APIs]
+    CONN -->|USE_MOCK_DATA=false<br/>Authorization + page/time params| DS2[DS2 Local Catalog<br/>Per-Offer Data Endpoints]
     CONN -->|USE_MOCK_DATA=true| FIX[(backend/fixtures/*.json)]
     DS2 --> NORM[Schema-Agnostic Normalizer<br/>Pandas Flattening + Stats + Quality]
     FIX --> NORM
@@ -21,6 +21,26 @@ flowchart LR
     TOOLS -->|tool_trace + summary| ORCH
     ORCH -->|reply + tool_trace| FE
 ```
+
+---
+
+## DS2 Local Catalog Integration Model
+Per the official `ds2-eu/HackathonDS2` guide (`hacka context/localcatalog/README.md`):
+1. **Access Acquisition:** Operators acquire Data Offers via **DS2 Portal -> Dash -> Local Catalog -> Consumer -> My Acquired Assets -> Request Access -> Use Saved Agreement -> Transfer with Saved Agreement -> Fetch Data**.
+2. **Per-Offer Credentials:** Each Data Offer provides its own **Endpoint URL** (`<ENDPOINT_URL>`) and **Authorization Token** (`<AUTHORIZATION_TOKEN>`), passed verbatim via `Authorization: <AUTHORIZATION_TOKEN>` (without forcing an extra `Bearer ` prefix).
+3. **Pagination & Time-Range Filtering:** Large DS2 offers (e.g., 245,000+ rows) return paginated envelopes such as `{ "page": 1, "pageSize": 100, "total": 245767, "items": [...] }` and may support optional query parameters:
+   - `page` (e.g., `1`)
+   - `pageSize` (recommended `100`–`200`; never request an entire large dataset in one call)
+   - `fromTime` / `toTime` (ISO-8601 UTC timestamps, e.g., `2019-01-01T00:00:00Z`)
+4. **Schema-Agnostic Normalization:** `backend/connector/normalizer.py` automatically extracts records from top-level arrays, paginated `items` envelopes, or nested objects (`records`, `data.items`, etc.) and flattens nested JSON fields via `pandas.json_normalize`.
+
+---
+
+## CONT Deployment Architecture (Bonus Track)
+Per `hacka context/chart/README.md` and `hacka context/marketplace/README.md`:
+- **Single-Container Packaging:** Multi-stage `Dockerfile` builds `frontend/dist` and serves both the React SPA and FastAPI API from one container on port `8000`.
+- **FluxCD `HelmRelease` (`ds2modulebase4`):** Packaged as a lowercase-only Helm chart (`iridescence` / component `iridescencecomponent1`) referencing `./charts/ds2modulebase4` (`version: '1.0.0'`, `sourceRef: ds2charts` in namespace `ds2`) with `app.port: 8000`, `service.port: 8080`, and `app.env: true`.
+- **Sandbox Ingress URL:** `https://${app.name}.hackathon.ds2.icelab.cloud` (e.g., `https://iridescencecomponent1.hackathon.ds2.icelab.cloud`).
 
 ---
 
@@ -33,7 +53,7 @@ Returns service health, active execution mode, and registry count.
 ```json
 {
   "status": "ok",
-  "service": "DS2 EcoPulse",
+  "service": "Iridescence",
   "use_mock_data": true,
   "llm_configured": false,
   "dataset_count": 3,
@@ -65,6 +85,7 @@ Returns all datasets currently registered in `backend/config/datasets.json`. The
   "use_mock_data": true
 }
 ```
+> **Live DS2 Offer Fields (Optional Extensions):** Each entry may also include `endpoint_url` (full Local Catalog URL), `auth_token_env` (env var name storing that offer's token), and `default_query_params` (e.g., `{"page": 1, "pageSize": 100}`).
 
 ### 3. `POST /api/chat`
 Processes a natural-language question, executes dynamic DS2 Connector tools, runs schema-agnostic normalization & quality checks, and returns both the human-readable insight and full `tool_trace`.
@@ -102,7 +123,7 @@ Processes a natural-language question, executes dynamic DS2 Connector tools, run
       "latency_ms": 4.2,
       "source_mode": "mock",
       "quality": {
-        "score": 82,
+        "score": 80,
         "status": "warning",
         "record_count": 8,
         "missing_count": 1,

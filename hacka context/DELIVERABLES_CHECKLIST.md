@@ -1,4 +1,4 @@
-# DS2 EcoPulse — Master Deliverables Checklists
+# Iridescence — Master Deliverables Checklists
 
 Use this checklist to track every Core and Bonus deliverable required by the **DS2 Hackathon** (`ds2-eu/HackathonDS2`).
 
@@ -52,38 +52,38 @@ Use this checklist to track every Core and Bonus deliverable required by the **D
 > ⚠️ **Important (from organizer guide):** Strictly lowercase names only (no camelCase/PascalCase). No debugging process is provided for this bonus step — test the container locally first!
 
 - [ ] Single-container Docker image builds and runs cleanly on port `8000`:
-  - [ ] `docker build -t ecopulsecomponent1:0.0.1 .`
-  - [ ] `docker run -p 8000:8000 --env-file backend/.env ecopulsecomponent1:0.0.1`
+  - [ ] `docker build -t iridescencecomponent1:0.0.1 .`
+  - [ ] `docker run -p 8000:8000 --env-file backend/.env iridescencecomponent1:0.0.1`
   - [ ] Verified UI at `http://localhost:8000/` and API at `http://localhost:8000/api/health`.
-- [ ] Created Helm chart folder `deploy/ecopulse/` from `hacka context/chart/hackathonmodule/`.
-- [ ] Replaced every occurrence of `hackathonmodule` with lowercase `ecopulse`:
-  - [ ] `deploy/ecopulse/Chart.yaml` (`name: ecopulse`, `annotations.category: "Hackathon"`, `annotations.frontendUrlPrefix: "ecopulsecomponent1"`).
-  - [ ] `deploy/ecopulse/templates/_helpers.tpl`.
-  - [ ] Renamed template to `deploy/ecopulse/templates/ecopulsecomponent1.yaml`.
-  - [ ] `deploy/ecopulse/values.yaml` (`ecopulsecomponent1.config` populated with non-secret defaults).
-- [ ] Verified `HelmRelease` values in `deploy/ecopulse/templates/ecopulsecomponent1.yaml`:
+- [ ] Created Helm chart folder `deploy/iridescence/` from `hacka context/chart/hackathonmodule/`.
+- [ ] Replaced every occurrence of `hackathonmodule` with lowercase `iridescence`:
+  - [ ] `deploy/iridescence/Chart.yaml` (`name: iridescence`, `annotations.category: "Hackathon"`, `annotations.frontendUrlPrefix: "iridescencecomponent1"`).
+  - [ ] `deploy/iridescence/templates/_helpers.tpl`.
+  - [ ] Renamed template to `deploy/iridescence/templates/iridescencecomponent1.yaml`.
+  - [ ] `deploy/iridescence/values.yaml` (`iridescencecomponent1.config` populated with non-secret defaults).
+- [ ] Verified `HelmRelease` values in `deploy/iridescence/templates/iridescencecomponent1.yaml`:
   - [ ] `apiVersion: helm.toolkit.fluxcd.io/v2` / `kind: HelmRelease`
   - [ ] `spec.chart.spec.chart: ./charts/ds2modulebase4` (`version: '1.0.0'`, `sourceRef: ds2charts` in `ds2`)
-  - [ ] `app.name: ecopulsecomponent1` (lowercase only)
+  - [ ] `app.name: iridescencecomponent1` (lowercase only)
   - [ ] `app.port: 8000`
   - [ ] `app.env: true`
-  - [ ] `image.name: ecopulsecomponent1`
+  - [ ] `image.name: iridescencecomponent1`
   - [ ] `image.tag: "0.0.1"` (always tagged, never `:latest`)
   - [ ] `service.port: 8080`
   - [ ] `module.name: {{ .Release.Name }}`
-  - [ ] `{{- toYaml .Values.ecopulsecomponent1 | nindent 4 }}`
+  - [ ] `{{- toYaml .Values.iridescencecomponent1 | nindent 4 }}`
 
 ---
 
 ## Track E — Bonus: DS2 Module Marketplace Publishing
 
-- [ ] Zipped the contents of the chart folder (`deploy/ecopulse/*` -> `ecopulse-chart.zip`).
-- [ ] Exported Docker image as `.tar`: `docker save -o ecopulsecomponent1.tar ecopulsecomponent1:0.0.1`.
+- [ ] Zipped the contents of the chart folder (`deploy/iridescence/*` -> `iridescence-chart.zip`).
+- [ ] Exported Docker image as `.tar`: `docker save -o iridescencecomponent1.tar iridescencecomponent1:0.0.1`.
 - [ ] Logged into DS2 Module Marketplace (`https://marketplacefrontend.central.ds2.icelab.cloud/`).
-- [ ] Published `ecopulse` as an **on-premise asset** (per DS2 Portal docs).
+- [ ] Published `iridescence` as an **on-premise asset** (per DS2 Portal docs).
 - [ ] Captured **screenshot/snapshot** of the agent in the Marketplace pending approval.
 - [ ] Opened **GitHub Issue** in `https://github.com/ds2-eu/HackathonDS2` *(required to be considered!)*:
-  - [ ] Title: `Marketplace Published Agent ecopulse`
+  - [ ] Title: `Marketplace Published Agent iridescence`
   - [ ] Included GitHub username and deployment env parameters list.
   - [ ] Attached Marketplace pending-approval screenshot.
 - [ ] Shared secret API keys (`GEMINI_API_KEY` + DS2 offer tokens) securely with mentors (via email to **Elias** alongside the demo video, NOT in the public GitHub issue).
@@ -93,7 +93,7 @@ Use this checklist to track every Core and Bonus deliverable required by the **D
 ## Track F — Bonus: DS2 Hackathon Sandbox Verification
 
 - [ ] Requested deployment from DS2 Hackathon mentors/support after Marketplace upload + GitHub issue.
-- [ ] Tested live deployed sandbox URL: `https://ecopulsecomponent1.hackathon.ds2.icelab.cloud`.
+- [ ] Tested live deployed sandbox URL: `https://iridescencecomponent1.hackathon.ds2.icelab.cloud`.
 - [ ] Verified `/api/health`, `/api/datasets`, and live `/api/chat` in the deployed sandbox.
 
 ---
@@ -101,7 +101,7 @@ Use this checklist to track every Core and Bonus deliverable required by the **D
 ## Track G — Core: 4-Minute Demo Video & Final Security Gate
 
 - [ ] **4-Minute Demo Video** recorded and edited (<= 4:00) covering:
-  - [ ] Problem statement & DS2 EcoPulse value for non-technical users.
+  - [ ] Problem statement & Iridescence value for non-technical users.
   - [ ] Live DS2 Local Catalog data retrieval + Tool Trace + Data Quality badges.
   - [ ] Cross-pilot comparison across real DS2 offers.
   - [ ] Multilingual toggle (`EN` / `EL` / `SL` / `RO`) and Persona switching.

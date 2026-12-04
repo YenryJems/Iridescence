@@ -1,7 +1,7 @@
-# DS2 EcoPulse — Hackathon Project Plan
+# Iridescence — Hackathon Project Plan
 
 > **Source Context:** Extracted from [ds2-eu/HackathonDS2](https://github.com/ds2-eu/HackathonDS2.git) into `hacka context/`.  
-> **Target Codebase:** `DS2Skellyton` (**DS2 EcoPulse** — FastAPI + Gemini + React + single-container Docker).
+> **Target Codebase:** `DS2Skellyton` (**Iridescence** — FastAPI + Gemini + React + single-container Docker).
 
 ---
 
@@ -42,16 +42,16 @@ Inspecting `hacka context/` revealed **4 concrete adjustments** needed in `DS2Sk
 - **Official DS2 Behavior (`chart/README.md`):** The platform uses **FluxCD `HelmRelease`** (`apiVersion: helm.toolkit.fluxcd.io/v2`) referencing `chart: ./charts/ds2modulebase4` (`version: '1.0.0'`, `sourceRef: ds2charts` in namespace `ds2`), with **strictly lowercase names** (no camelCase/PascalCase because `app.name` creates the Kubernetes namespace).
 - **Current Skeleton:** `deploy/helm-values-template.yaml` is only a generic placeholder values file.
 - **Required Fix (Person 3 — UI/Deploy):**
-  - Copy `hacka context/chart/hackathonmodule/` into `deploy/ecopulse/` (all lowercase!).
-  - Rename `hackathonmodule` -> `ecopulse`, template file -> `deploy/ecopulse/templates/ecopulsecomponent1.yaml`.
-  - Set `app.name: ecopulsecomponent1`, `app.port: 8000` (matching our FastAPI + React single container), `app.env: true`, `service.port: 8080`, `image.name: ecopulsecomponent1`, `image.tag: "0.0.1"`.
-  - Update `Chart.yaml` (`name: ecopulse`, `annotations.category: "Hackathon"`, `annotations.frontendUrlPrefix: "ecopulsecomponent1"`).
-  - Put deployment env vars under `ecopulsecomponent1.config` in `deploy/ecopulse/values.yaml`.
-  - Exposed sandbox URL will be: **`https://ecopulsecomponent1.hackathon.ds2.icelab.cloud`**.
+  - Copy `hacka context/chart/hackathonmodule/` into `deploy/iridescence/` (all lowercase!).
+  - Rename `hackathonmodule` -> `iridescence`, template file -> `deploy/iridescence/templates/iridescencecomponent1.yaml`.
+  - Set `app.name: iridescencecomponent1`, `app.port: 8000` (matching our FastAPI + React single container), `app.env: true`, `service.port: 8080`, `image.name: iridescencecomponent1`, `image.tag: "0.0.1"`.
+  - Update `Chart.yaml` (`name: iridescence`, `annotations.category: "Hackathon"`, `annotations.frontendUrlPrefix: "iridescencecomponent1"`).
+  - Put deployment env vars under `iridescencecomponent1.config` in `deploy/iridescence/values.yaml`.
+  - Exposed sandbox URL will be: **`https://iridescencecomponent1.hackathon.ds2.icelab.cloud`**.
 
 ### Gap 4: Marketplace Packaging & Mandatory GitHub Issue
 - **Official DS2 Behavior (`marketplace/README.md`):**
-  - Bonus points require: (1) zipped chart contents, (2) Docker image exported via `docker save -o ecopulse.tar ...`, (3) publishing as an **on-premise asset** at `https://marketplacefrontend.central.ds2.icelab.cloud/`, AND (4) opening a **GitHub issue** in `https://github.com/ds2-eu/HackathonDS2` titled `Marketplace Published Agent ecopulse` with env parameters + Marketplace pending-approval screenshot.
+  - Bonus points require: (1) zipped chart contents, (2) Docker image exported via `docker save -o iridescence.tar ...`, (3) publishing as an **on-premise asset** at `https://marketplacefrontend.central.ds2.icelab.cloud/`, AND (4) opening a **GitHub issue** in `https://github.com/ds2-eu/HackathonDS2` titled `Marketplace Published Agent iridescence` with env parameters + Marketplace pending-approval screenshot.
   - **Note on Secrets (`chart/README.md`):** Never commit real keys to public GitHub repos; share deployment secrets with mentors via email to **Elias** alongside the demo video (or per organizer instructions).
 
 ---
@@ -83,27 +83,27 @@ Inspecting `hacka context/` revealed **4 concrete adjustments** needed in `DS2Sk
   2. Confirm `ToolTracePanel.jsx` displays real DS2 endpoint URLs, latency, quality scores/flags, pagination totals (if present), and Table/JSON previews cleanly.
   3. Run full single-container Docker test locally:
      ```bash
-     docker build -t ecopulsecomponent1:0.0.1 .
-     docker run -p 8000:8000 --env-file backend/.env ecopulsecomponent1:0.0.1
+     docker build -t iridescencecomponent1:0.0.1 .
+     docker run -p 8000:8000 --env-file backend/.env iridescencecomponent1:0.0.1
      ```
   4. Verify `http://localhost:8000/` serves the full UI + live API smoothly.
 
 ### Phase 4 — Bonus: CONT Helm Chart & Marketplace Publishing (Hours 7–9)
 - **Owner:** Person 3 (Deploy) + Person 2 (Env Vars)
 - **Actions:**
-  1. Generate `deploy/ecopulse/` from `hacka context/chart/hackathonmodule/` using lowercase-only naming (`ecopulse` / `ecopulsecomponent1`, `app.port: 8000`).
-  2. Package chart `.zip` (zip contents of `deploy/ecopulse/`).
-  3. Export image `.tar`: `docker save -o ecopulsecomponent1.tar ecopulsecomponent1:0.0.1`.
-  4. Log into `https://marketplacefrontend.central.ds2.icelab.cloud/` and publish `ecopulse` as an **on-premise asset**.
+  1. Generate `deploy/iridescence/` from `hacka context/chart/hackathonmodule/` using lowercase-only naming (`iridescence` / `iridescencecomponent1`, `app.port: 8000`).
+  2. Package chart `.zip` (zip contents of `deploy/iridescence/`).
+  3. Export image `.tar`: `docker save -o iridescencecomponent1.tar iridescencecomponent1:0.0.1`.
+  4. Log into `https://marketplacefrontend.central.ds2.icelab.cloud/` and publish `iridescence` as an **on-premise asset**.
   5. Take a screenshot of the asset in pending-approval state.
-  6. Open GitHub issue in `ds2-eu/HackathonDS2` titled `Marketplace Published Agent ecopulse` with non-secret env vars + pending-approval screenshot; email secrets to Elias if required.
-  7. Once mentors deploy it, verify live sandbox URL: `https://ecopulsecomponent1.hackathon.ds2.icelab.cloud`.
+  6. Open GitHub issue in `ds2-eu/HackathonDS2` titled `Marketplace Published Agent iridescence` with non-secret env vars + pending-approval screenshot; email secrets to Elias if required.
+  7. Once mentors deploy it, verify live sandbox URL: `https://iridescencecomponent1.hackathon.ds2.icelab.cloud`.
 
 ### Phase 5 — 4-Minute Demo Video & Final Submission (Hours 9–11)
 - **Owner:** All 3 Team Members (Lead: Person 3)
 - **Actions:**
   1. Record 4-minute demo video following `docs/DEMO_SCRIPT.md`:
-     - Problem & DS2 EcoPulse vision (0:00–0:45)
+     - Problem & Iridescence vision (0:00–0:45)
      - Live DS2 Local Catalog data retrieval + Tool Trace & Quality Badges (0:45–1:45)
      - Cross-pilot comparison across real DS2 offers (1:45–2:35)
      - Multilingual toggle (`EN` -> `EL`/`SL`/`RO`) + Persona switch (2:35–3:15)
