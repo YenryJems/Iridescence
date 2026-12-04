@@ -110,3 +110,15 @@ Use this checklist to track every Core and Bonus deliverable required by the **D
   - [ ] Confirmed `git status` contains zero `.env` files, zero Authorization Tokens, and zero `GEMINI_API_KEY` values.
   - [ ] Confirmed `hacka context/` and `agent/` are handled as desired before pushing.
   - [ ] Submitted final demo video, repository link, and Marketplace issue before deadline.
+
+---
+
+## Track H — Nice-to-Have / Stretch Improvements
+
+- [x] **Live Data Intelligence (`normalizer.py` + `datasets.json`):** Clean `-9999` sentinel values to `None` before stats/outliers and distinguish `live` vs `historical` (`2020–2025`) staleness scoring.
+- [x] **Non-Destructive Statistical Imputation (`normalizer.py` + `tools.py`):** Pure Pandas/NumPy availability-aware masking + bounded time interpolation (`limit=3`) + correlated Ridge regression + stratified group median with 95% uncertainty bands surfaced in `imputation`.
+- [x] **Multi-Pin Greek Geo-Map (`visuals.py`):** Map the 14 Greek agricultural prefectures from `meta.sources` to distinct Leaflet map markers.
+- [x] **Live Gemini Reliability (`orchestrator.py` + `backend/.env`):** Switch to `gemini-4-hydrogen` with a 20s per-round timeout guard and automatic fallback to `mock_agent`.
+- [x] **Backend Modularization & Docs Deduplication:** Split `backend/agent/orchestrator.py` and `tools.py` into focused modules inside `backend/agent/` and remove redundant blocks across `docs/`.
+- [ ] **Cross-Dataset Field-Level Join Tool:** Correlate Soil & Weather, Crop Yield, and Irrigation by shared `fieldId` / `fieldUuid` (e.g., `O1.2`) in a single Precision-Ag plot briefing.
+- [ ] **CONT Bonus Packaging (Tracks D–F):** Build `deploy/iridescence/` FluxCD `ds2modulebase4` Helm chart, export `.zip` + `docker save` `.tar`, and publish to DS2 Module Marketplace.
