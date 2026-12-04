@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Globe, Menu, RefreshCw } from 'lucide-react';
-import { fetchDatasets, fetchHealth, inspectDataset, sendChat } from './api.js';
+import { fetchDatasets, fetchHealth, inspectDataset, sendChat, translateTexts } from './api.js';
 import FloatingSidebar from './components/FloatingSidebar.jsx';
 import FieldOverviewView from './components/FieldOverviewView.jsx';
 import ChatWorkspace from './components/ChatWorkspace.jsx';
@@ -199,6 +199,102 @@ export default function App() {
 
   const currentMessages = activeSession?.messages || [];
 
+  // Re-translate existing chat messages in the active session whenever the user switches language.
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+
+  useEffect(() => {
+    if (!activeSessionId || previewMode) return undefined;
+    const session = sessionsRef.current.find((s) => s.id === activeSessionId);
+    const msgs = session?.messages || [];
+    if (msgs.length === 0) return undefined;
+
+    let cancelled = false;
+
+    const toTranslateIndices = [];
+    const toTranslateTexts = [];
+    let hasCachedSwap = false;
+
+    msgs.forEach((m, idx) => {
+      if (!m?.content) return;
+      const cached = m.translations?.[language];
+      if (cached && cached !== m.content) {
+        hasCachedSwap = true;
+      } else if (!cached) {
+        const msgLang = m.language || 'en';
+        if (msgLang !== language) {
+          toTranslateIndices.push(idx);
+          toTranslateTexts.push(m.translations?.[msgLang] || m.content);
+        }
+      }
+    });
+
+    if (hasCachedSwap) {
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (s.id !== activeSessionId) return s;
+          return {
+            ...s,
+            messages: (s.messages || []).map((m) => {
+              const cached = m?.translations?.[language];
+              if (!cached) return m;
+              return { ...m, content: cached, language };
+            }),
+          };
+        })
+      );
+    }
+
+    if (toTranslateTexts.length === 0) return undefined;
+
+    (async () => {
+      try {
+        const res = await translateTexts({
+          texts: toTranslateTexts,
+          targetLanguage: language,
+        });
+        if (cancelled) return;
+        const translatedList = Array.isArray(res?.translations) ? res.translations : [];
+        if (translatedList.length !== toTranslateIndices.length) return;
+
+        const translatedByIndex = new Map();
+        toTranslateIndices.forEach((msgIdx, pos) => {
+          translatedByIndex.set(msgIdx, translatedList[pos]);
+        });
+
+        setSessions((prev) =>
+          prev.map((s) => {
+            if (s.id !== activeSessionId) return s;
+            return {
+              ...s,
+              messages: (s.messages || []).map((m, idx) => {
+                const nextText = translatedByIndex.get(idx);
+                if (!nextText) return m;
+                const origLang = m.language || 'en';
+                const prevMap = m.translations || { [origLang]: m.content };
+                return {
+                  ...m,
+                  content: nextText,
+                  language,
+                  translations: {
+                    ...prevMap,
+                    [language]: nextText,
+                  },
+                };
+              }),
+            };
+          })
+        );
+      } catch {
+        // Keep existing text if translation fails
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [language, activeSessionId, previewMode]);
+
   const handleNewChat = useCallback(() => {
     setActiveSessionId(null);
     setSelectedMessageIndex(null);
@@ -244,6 +340,8 @@ export default function App() {
     const userMessage = {
       role: 'user',
       content: trimmed,
+      language,
+      translations: { [language]: trimmed },
       timestamp: new Date().toISOString(),
     };
 
@@ -283,7 +381,15 @@ export default function App() {
             history,
           });
 
-      const assistantMessage = enrichAssistantMessage(data, datasets);
+      const enriched = enrichAssistantMessage(data, datasets);
+      const replyLang = enriched.language || language;
+      const assistantMessage = {
+        ...enriched,
+        language: replyLang,
+        translations: {
+          [replyLang]: enriched.content || '',
+        },
+      };
 
       setSessions((prev) =>
         prev.map((s) => {

@@ -252,6 +252,26 @@ async def map_fields(
     )
 
 
+class TranslateRequest(BaseModel):
+    """Request payload for POST /api/translate."""
+
+    texts: list[str] = Field(..., min_length=1, max_length=40)
+    target_language: str = Field(default="en")
+
+
+@app.post("/api/translate")
+async def translate(request: TranslateRequest) -> dict[str, Any]:
+    """Translate existing chat messages when the user switches UI language."""
+    translated = await orchestrator.translate_texts(
+        texts=request.texts,
+        target_language=request.target_language,
+    )
+    return {
+        "language": request.target_language,
+        "translations": translated,
+    }
+
+
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     """Process a natural-language telemetry query with dynamic DS2 tools."""

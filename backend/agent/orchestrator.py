@@ -845,6 +845,73 @@ class EcoPulseOrchestrator:
             **extras,
         }
 
+    async def translate_texts(
+        self,
+        texts: list[str],
+        target_language: str,
+    ) -> list[str]:
+        """Translate a batch of chat messages into target_language while preserving Markdown."""
+        lang = _normalize_language(target_language)
+        if not texts:
+            return []
+        if not settings.is_llm_configured():
+            return list(texts)
+
+        import json as _json
+        from google import genai
+        from google.genai import types
+
+        lang_meta = _LANGUAGE_METADATA.get(lang, _LANGUAGE_METADATA["en"])
+        api_keys = settings.get_gemini_api_keys()
+        model_candidates: list[str] = []
+        for candidate in (
+            settings.GEMINI_MODEL,
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+        ):
+            cleaned = (candidate or "").strip()
+            if cleaned and cleaned not in model_candidates:
+                model_candidates.append(cleaned)
+
+        prompt = (
+            f"Translate each string in the following JSON array into natural, farmer-friendly "
+            f"{lang_meta['name']} ({lang_meta['native']}, ISO '{lang}'). "
+            "Preserve all Markdown formatting (**bold**, bullets, line breaks), numbers, and units. "
+            "Return ONLY a valid JSON array of strings with the exact same length and order.\n\n"
+            f"{_json.dumps(texts, ensure_ascii=False)}"
+        )
+
+        config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+        )
+
+        for api_key in api_keys:
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(
+                    timeout=int(settings.REQUEST_TIMEOUT_SECONDS * 1000)
+                ),
+            )
+            for model_name in model_candidates:
+                try:
+                    response = await asyncio.to_thread(
+                        client.models.generate_content,
+                        model=model_name,
+                        contents=prompt,
+                        config=config,
+                    )
+                    raw_text = (getattr(response, "text", None) or "").strip()
+                    parsed = _json.loads(raw_text)
+                    if isinstance(parsed, list) and len(parsed) == len(texts):
+                        return [str(item) for item in parsed]
+                except Exception as exc:
+                    logger.warning(
+                        "Translation failed with model %s: %s", model_name, exc
+                    )
+                    continue
+
+        return list(texts)
+
     async def _run_gemini(
         self,
         message: str,

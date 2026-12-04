@@ -69,6 +69,18 @@ export async function fetchMapFields({
   return parseResponse(response);
 }
 
+export async function translateTexts({ texts = [], targetLanguage = 'en' }) {
+  const response = await fetch('/api/translate', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({
+      texts,
+      target_language: targetLanguage,
+    }),
+  });
+  return parseResponse(response);
+}
+
 export async function sendChat({ message, language = 'en', persona = 'general', history = [] }) {
   const response = await fetch('/api/chat', {
     method: 'POST',
