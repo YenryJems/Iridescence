@@ -47,12 +47,19 @@ _LANGUAGE_METADATA: dict[str, dict[str, str]] = {
 
 _PERSONA_INSTRUCTIONS: dict[str, str] = {
     "field_operator": (
-        "Persona: Farmer / Field Operator (grower, irrigation technician, station operator). "
-        "Use clear, practical, jargon-free operational language. Avoid raw JSON, API, or internal database IDs. "
-        "Keep answers concise (under ~120 words unless the user explicitly asks for a table or detailed breakdown). "
-        "Translate cryptic field names and local units into plain language (e.g., explain stremma as 0.1 hectare / 1,000 m²). "
-        "If sensor telemetry is stale (>48h old), NEVER say 'irrigate today' unconditionally—state the date of the "
-        "latest reading and advise a quick on-site spot-check before acting."
+        "Persona: Farmer / Field Operator (everyday grower working in the field—NOT a data scientist). "
+        "Write at a simple, warm, everyday 6th-grade reading level. "
+        "STRICTLY AVOID tech/science jargon: NEVER use words like 'telemetry', 'payload', 'statistical outliers', "
+        "'stale timestamps', 'centibars', 'ET₀', 'dataset ID', or raw JSON/column names. "
+        "Instead, translate every reading into plain farm meaning: "
+        "- High soil moisture tension (>80 cb) -> 'soil is very dry (needs water soon)'; 30–60 cb -> 'soil moisture looks healthy'; <20 cb -> 'soil is already wet'. "
+        "- Old sensor timestamps (>48h) -> 'your field sensors haven't sent new updates since [date], so check the soil by hand before watering'. "
+        "- High PM2.5 / PM10 -> 'the air outside is dusty/unhealthy—workers should wear dust masks or work early morning'. "
+        "- Local units -> always give friendly sizes like '3.4 hectares (34 stremmata)'. "
+        "Keep answers short (under ~110 words unless the farmer asks for a full table/breakdown) in 3 simple parts: "
+        "1) **Bottom Line** (1 plain sentence starting with 🟢 Good, 🟡 Check First, or 🔴 Action Needed), "
+        "2) **What to Do Next** (2–3 simple bullets: Water / Check / Wait), "
+        "3) **Quick Heads-Up** (1 short warning if sensors are old or air is dusty)."
     ),
     "city_officer": (
         "Persona: Regional Policy / Water Officer (basin & municipal operations lead, sustainability & compliance manager). "
@@ -1070,6 +1077,8 @@ class EcoPulseOrchestrator:
 
         geo_map = self._build_geo_map(tool_trace, dataset_map)
         comparison_matrix = self._build_comparison_matrix(tool_trace)
+        chart = self._build_chart_visual(tool_trace)
+        raw_vs_clean = self._extract_raw_vs_clean(tool_trace)
         action_checklist = self._build_action_checklist(tool_trace, persona)
         follow_up_prompts = self._build_follow_up_prompts(
             tool_trace, datasets, language
@@ -1080,12 +1089,93 @@ class EcoPulseOrchestrator:
             visuals["geo_map"] = geo_map
         if comparison_matrix is not None:
             visuals["comparison_matrix"] = comparison_matrix
+        if chart is not None:
+            visuals["chart"] = chart
+        if raw_vs_clean is not None:
+            visuals["raw_vs_clean"] = raw_vs_clean
 
         return {
             "visuals": visuals or None,
             "action_checklist": action_checklist,
             "follow_up_prompts": follow_up_prompts,
         }
+
+    def _extract_raw_vs_clean(
+        self,
+        tool_trace: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Return the first safe raw-vs-clean sample pair from tool_trace for UI toggle."""
+        for entry in reversed(tool_trace):
+            summary = entry.get("summary") or {}
+            rvc = summary.get("raw_vs_clean")
+            if isinstance(rvc, dict) and rvc.get("raw_sample") and rvc.get("clean_sample"):
+                return {
+                    "dataset_name": entry.get("dataset_name") or entry.get("dataset_id") or "Dataset",
+                    **rvc,
+                }
+        return None
+
+    def _build_chart_visual(
+        self,
+        tool_trace: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Build a lightweight inline bar chart payload from analyze_dataset or compare_datasets."""
+        for entry in reversed(tool_trace):
+            if entry.get("status") != "ok":
+                continue
+            tool_name = entry.get("tool")
+            summary = entry.get("summary") or {}
+            ds_name = str(entry.get("dataset_name") or entry.get("dataset_id") or "Dataset")
+
+            if tool_name == "analyze_dataset":
+                grouped = summary.get("grouped_rows") or []
+                if len(grouped) >= 2:
+                    first = grouped[0]
+                    group_key = next((k for k in first.keys() if k != "row_count" and not k.endswith(("_mean", "_sum"))), None)
+                    metric_key = next(
+                        (
+                            k
+                            for k in first.keys()
+                            if k.endswith("_mean")
+                            and not k.lower().startswith(("year", "id_", "entity_id"))
+                        ),
+                        "row_count",
+                    )
+                    if group_key:
+                        items = [
+                            {
+                                "label": str(row.get(group_key, ""))[:24],
+                                "value": round(float(row.get(metric_key, 0) or 0), 2),
+                            }
+                            for row in grouped[:8]
+                            if row.get(metric_key) is not None
+                        ]
+                        if len(items) >= 2:
+                            return {
+                                "type": "bar",
+                                "title": f"{ds_name} — {_pretty_column_name(metric_key).title()}",
+                                "metric_label": _pretty_column_name(metric_key).title(),
+                                "items": items,
+                            }
+
+            if tool_name == "compare_datasets":
+                ds_list = summary.get("datasets") or []
+                if len(ds_list) >= 2:
+                    items = [
+                        {
+                            "label": str(ds.get("dataset_name") or ds.get("dataset_id")).split(" (")[0][:24],
+                            "value": round(float((ds.get("quality") or {}).get("score", 0) or 0), 1),
+                        }
+                        for ds in ds_list[:6]
+                    ]
+                    return {
+                        "type": "bar",
+                        "title": "Data Health Score Comparison (0–100)",
+                        "metric_label": "Quality Score",
+                        "items": items,
+                    }
+
+        return None
 
     def _collect_inspected_datasets(
         self,
