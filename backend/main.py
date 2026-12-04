@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -15,15 +15,16 @@ from backend.agent.orchestrator import (
     SUPPORTED_PERSONAS,
     EcoPulseOrchestrator,
 )
+from backend.agent.tools import fetch_dataset
 from backend.config.settings import load_datasets, settings
 
 app = FastAPI(
-    title="DS2 EcoPulse API",
+    title="Iridescence Precision Agriculture API",
     description=(
-        "Config-driven AI insights layer over DS2 Inter-Data Space Technology "
-        "(IDT) connector telemetry."
+        "Config-driven Precision Agriculture AI Decision Copilot over DS2 "
+        "Inter-Data Space Technology (IDT) Local Catalog offers."
     ),
-    version="1.0.0",
+    version="1.1.0",
 )
 
 app.add_middleware(
@@ -49,7 +50,14 @@ class ChatRequest(BaseModel):
 
     message: str = Field(..., min_length=1, max_length=4000)
     language: Literal["en", "el", "sl", "ro"] = "en"
-    persona: Literal["field_operator", "city_officer", "analyst"] = "field_operator"
+    persona: Literal[
+        "farmer",
+        "agronomist",
+        "regional_officer",
+        "field_operator",
+        "city_officer",
+        "analyst",
+    ] = "farmer"
     history: list[ChatHistoryItem] | None = None
 
     @field_validator("message")
@@ -82,6 +90,9 @@ class ChatResponse(BaseModel):
     language: str
     persona: str
     mode: Literal["gemini", "mock_agent"]
+    visuals: dict[str, Any] | None = None
+    action_checklist: list[dict[str, str]] = Field(default_factory=list)
+    follow_up_prompts: list[str] = Field(default_factory=list)
     tool_trace: list[dict[str, Any]]
 
 
@@ -108,6 +119,35 @@ async def list_datasets() -> dict[str, Any]:
         "datasets": datasets,
         "count": len(datasets),
         "use_mock_data": settings.USE_MOCK_DATA,
+    }
+
+
+@app.get("/api/datasets/{dataset_id}/inspect")
+async def inspect_dataset(
+    dataset_id: str,
+    page: int | None = Query(default=None, ge=1),
+    pageSize: int | None = Query(default=None, ge=1, le=500),
+    fromTime: str | None = Query(default=None),
+    toTime: str | None = Query(default=None),
+) -> dict[str, Any]:
+    """Inspect and normalize a single registered dataset with optional pagination/time filters."""
+    tool_trace: list[dict[str, Any]] = []
+    result = await fetch_dataset(
+        dataset_id=dataset_id,
+        tool_trace=tool_trace,
+        page=page,
+        page_size=pageSize,
+        from_time=fromTime,
+        to_time=toTime,
+    )
+    if result.get("status") != "ok":
+        raise HTTPException(
+            status_code=404 if "not found" in str(result.get("error", "")).lower() else 502,
+            detail=result.get("error", "Unable to inspect dataset."),
+        )
+    return {
+        **result,
+        "tool_trace": tool_trace,
     }
 
 

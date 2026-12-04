@@ -20,7 +20,23 @@ from backend.config.settings import load_datasets, settings
 logger = logging.getLogger(__name__)
 
 SUPPORTED_LANGUAGES: tuple[str, ...] = ("en", "el", "sl", "ro")
-SUPPORTED_PERSONAS: tuple[str, ...] = ("field_operator", "city_officer", "analyst")
+SUPPORTED_PERSONAS: tuple[str, ...] = (
+    "farmer",
+    "agronomist",
+    "regional_officer",
+    "field_operator",
+    "analyst",
+    "city_officer",
+)
+
+_PERSONA_CANONICAL: dict[str, str] = {
+    "farmer": "field_operator",
+    "field_operator": "field_operator",
+    "agronomist": "analyst",
+    "analyst": "analyst",
+    "regional_officer": "city_officer",
+    "city_officer": "city_officer",
+}
 
 _LANGUAGE_METADATA: dict[str, dict[str, str]] = {
     "en": {"name": "English", "native": "English"},
@@ -31,18 +47,21 @@ _LANGUAGE_METADATA: dict[str, dict[str, str]] = {
 
 _PERSONA_INSTRUCTIONS: dict[str, str] = {
     "field_operator": (
-        "Persona: Field Operator (farmer, irrigation technician, water/air station engineer). "
-        "Use clear, practical, non-technical language. Avoid JSON or API jargon. "
-        "Highlight what is happening right now, sensor/data reliability warnings, and immediate concrete field actions."
+        "Persona: Farmer / Field Operator (grower, irrigation technician, station operator). "
+        "Use clear, practical, jargon-free operational language. Avoid raw JSON, API, or internal database IDs. "
+        "Translate cryptic field names and local units into plain language (e.g., explain stremma as 0.1 hectare / 1,000 m²). "
+        "Highlight what is happening in the field right now, sensor reliability warnings, and immediate concrete actions "
+        "(irrigate, inspect valve, check sensor)."
     ),
     "city_officer": (
-        "Persona: City Officer (municipal operations lead, public sustainability & compliance manager). "
-        "Focus on service continuity, public impact, agreement/source accountability, operational risks, and resource prioritization."
+        "Persona: Regional Policy / Water Officer (basin & municipal operations lead, sustainability & compliance manager). "
+        "Focus on basin-level water and environmental risk, service continuity, public impact, cross-region comparisons, "
+        "and DS2 agreement/source accountability."
     ),
     "analyst": (
-        "Persona: Data Analyst (telemetry & dataspace specialist). "
+        "Persona: Agronomist / Data Analyst (precision agriculture & dataspace telemetry specialist). "
         "Provide statistical precision (min, max, mean, median, std), exact record/missing/stale/outlier counts, "
-        "schema-level observations, and quantitative cross-pilot deltas."
+        "pagination coverage, schema-level observations, and quantitative cross-plot/cross-pilot deltas."
     ),
 }
 
@@ -54,12 +73,25 @@ _DOMAIN_KEYWORDS: dict[str, set[str]] = {
         "farmer",
         "irrigation",
         "crop",
+        "yield",
+        "harvest",
+        "orchard",
+        "apple",
+        "peach",
+        "cherry",
         "soil",
         "moisture",
+        "weather",
+        "temperature",
+        "humidity",
+        "stremma",
         "field",
+        "plot",
         "γεωργ",
         "άρδευ",
         "έδαφ",
+        "σοδει",
+        "καλλιέργ",
         "kmetij",
         "namak",
         "agricul",
@@ -67,11 +99,15 @@ _DOMAIN_KEYWORDS: dict[str, set[str]] = {
     },
     "environment": {
         "air",
+        "aqi",
         "urban",
         "pollution",
         "pm25",
         "pm2.5",
+        "pm10",
         "no2",
+        "o3",
+        "co2",
         "emission",
         "environment",
         "station",
@@ -91,6 +127,7 @@ _DOMAIN_KEYWORDS: dict[str, set[str]] = {
         "turbidity",
         "flow",
         "municipal",
+        "basin",
         "νερ",
         "ύδρευ",
         "voda",
@@ -109,12 +146,61 @@ _DOMAIN_KEYWORDS: dict[str, set[str]] = {
         "ενέργ",
         "energ",
     },
+    "mobility": {
+        "traffic",
+        "vehicle",
+        "bus",
+        "transit",
+        "bike",
+        "parking",
+        "street",
+        "mobility",
+        "transport",
+    },
+    "geospatial": {
+        "geo",
+        "geojson",
+        "district",
+        "settlement",
+        "map",
+        "polygon",
+        "coordinate",
+    },
 }
 
 _REGION_ALIASES: dict[str, set[str]] = {
-    "gr": {"greece", "greek", "thessaly", "athens", "thessaloniki", "ελλάδα", "θεσσαλ"},
-    "si": {"slovenia", "slovenian", "ljubljana", "maribor", "slovenija"},
-    "ro": {"romania", "romanian", "cluj", "napoca", "bucharest", "românia"},
+    "gr": {
+        "greece",
+        "greek",
+        "thessaly",
+        "athens",
+        "thessaloniki",
+        "uth",
+        "agronit",
+        "ελλάδα",
+        "ελλην",
+        "θεσσαλ",
+    },
+    "si": {
+        "slovenia",
+        "slovenian",
+        "ljubljana",
+        "maribor",
+        "murska",
+        "sobota",
+        "moms",
+        "slovenija",
+    },
+    "ro": {
+        "romania",
+        "romanian",
+        "cluj",
+        "napoca",
+        "bucharest",
+        "transilvania",
+        "ctp",
+        "românia",
+    },
 }
 
 _COMPARE_KEYWORDS = (
@@ -299,11 +385,95 @@ def _normalize_language(language: str | None) -> str:
 
 
 def _normalize_persona(persona: str | None) -> str:
-    """Clamp persona input to one of the supported EcoPulse personas."""
+    """Clamp persona input to one of the supported Iridescence personas."""
     if not persona:
         return "field_operator"
     role = persona.strip().lower()
     return role if role in SUPPORTED_PERSONAS else "field_operator"
+
+
+def _canonical_persona(persona: str) -> str:
+    """Map Precision-Ag and legacy persona aliases to a canonical behavior profile."""
+    return _PERSONA_CANONICAL.get(persona.strip().lower(), "field_operator")
+
+
+_LAT_CANDIDATES: tuple[str, ...] = ("lat", "latitude", "location.lat", "geo.y", "y")
+_LON_CANDIDATES: tuple[str, ...] = ("lon", "lng", "longitude", "location.lng", "location.lon", "geo.x", "x")
+
+_DEFAULT_REGION_CENTROIDS: dict[str, list[float]] = {
+    "gr": [39.639, 22.419],
+    "greece": [39.639, 22.419],
+    "thessaly": [39.639, 22.419],
+    "si": [46.662, 16.166],
+    "slovenia": [46.662, 16.166],
+    "murska": [46.662, 16.166],
+    "ljubljana": [46.0569, 14.5058],
+    "ro": [46.7712, 23.6236],
+    "romania": [46.7712, 23.6236],
+    "cluj": [46.7712, 23.6236],
+}
+
+
+def _to_float(val: Any) -> float | None:
+    """Safely parse a finite float coordinate."""
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        parsed = float(val)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed == parsed else None
+
+
+def _detect_lat_lon_keys(row: dict[str, Any]) -> tuple[str | None, str | None]:
+    """Detect latitude/longitude column keys in a flattened record."""
+    lower_map = {k.lower(): k for k in row.keys()}
+    lat_key: str | None = None
+    lon_key: str | None = None
+
+    for cand in _LAT_CANDIDATES:
+        if cand in lower_map:
+            lat_key = lower_map[cand]
+            break
+    if lat_key is None:
+        for k_low, k_orig in lower_map.items():
+            if k_low.endswith(".lat") or k_low.endswith(".latitude") or k_low.endswith("_lat"):
+                lat_key = k_orig
+                break
+
+    for cand in _LON_CANDIDATES:
+        if cand in lower_map:
+            lon_key = lower_map[cand]
+            break
+    if lon_key is None:
+        for k_low, k_orig in lower_map.items():
+            if (
+                k_low.endswith(".lon")
+                or k_low.endswith(".lng")
+                or k_low.endswith(".longitude")
+                or k_low.endswith("_lon")
+                or k_low.endswith("_lng")
+            ):
+                lon_key = k_orig
+                break
+
+    return lat_key, lon_key
+
+
+def _resolve_region_centroid(dataset: dict[str, Any] | None) -> list[float]:
+    """Resolve a [lat, lon] fallback centroid from dataset metadata or region text."""
+    if dataset:
+        raw = dataset.get("region_centroid")
+        if isinstance(raw, (list, tuple)) and len(raw) == 2:
+            lat = _to_float(raw[0])
+            lon = _to_float(raw[1])
+            if lat is not None and lon is not None:
+                return [lat, lon]
+        region_lower = str(dataset.get("region", "")).lower()
+        for key, coords in _DEFAULT_REGION_CENTROIDS.items():
+            if key in region_lower:
+                return list(coords)
+    return [39.639, 22.419]
 
 
 def _pretty_column_name(column: str) -> str:
@@ -344,8 +514,9 @@ class EcoPulseOrchestrator:
         """Build a dynamic system instruction from live datasets.json, persona, and language."""
         datasets = load_datasets()
         lang_meta = _LANGUAGE_METADATA.get(language, _LANGUAGE_METADATA["en"])
+        canonical_role = _canonical_persona(persona)
         persona_guide = _PERSONA_INSTRUCTIONS.get(
-            persona, _PERSONA_INSTRUCTIONS["field_operator"]
+            canonical_role, _PERSONA_INSTRUCTIONS["field_operator"]
         )
 
         if datasets:
@@ -359,19 +530,27 @@ class EcoPulseOrchestrator:
             catalog_lines = "- (No datasets currently registered)"
 
         return (
-            "You are DS2 EcoPulse, an intelligent insights assistant over the DS2 Inter-Data Space "
-            "Technology (IDT) ecosystem. Zero dataset schemas are hardcoded—you must always inspect "
-            "live or mock telemetry using your tools before reporting numbers or health metrics.\n\n"
+            "You are Iridescence (DS2 Precision Agriculture Decision Copilot), an intelligent insights "
+            "assistant over the DS2 Inter-Data Space Technology (IDT) ecosystem. Zero dataset schemas "
+            "are hardcoded—you must always inspect live or mock telemetry using your tools before "
+            "reporting numbers, crop/soil insights, or health metrics.\n\n"
             f"ACTIVE DATASET REGISTRY ({len(datasets)} datasets):\n{catalog_lines}\n\n"
             f"{persona_guide}\n\n"
             f"LANGUAGE REQUIREMENT:\n"
             f"Respond ENTIRELY in {lang_meta['name']} ({lang_meta['native']}, code '{language}'). "
             "Translate headings, observations, and recommendations naturally into that language.\n\n"
-            "RULES:\n"
+            "HUMAN-READABILITY & TOOL RULES:\n"
             "1. Always invoke the appropriate tool (`list_available_datasets`, `fetch_dataset`, "
             "`check_data_quality`, or `compare_datasets`) before stating any dataset metrics.\n"
-            "2. Never invent telemetry values, timestamps, or dataset IDs not returned by tools.\n"
-            "3. Keep your reply concise, structured with clear bullet points, and directly useful."
+            "2. When a question spans multiple datasets (e.g., correlating crop yield, irrigation, "
+            "soil/weather sensors, and air quality, or comparing pilots), call `compare_datasets` in one step.\n"
+            "3. Never invent telemetry values, timestamps, or dataset IDs not returned by tools.\n"
+            "4. Clean up messy raw fields for humans: convert cryptic keys, opaque codes, and local units "
+            "(such as stremma -> hectares/m²) into plain language; omit internal database IDs/project tags "
+            "unless the persona is agronomist/analyst.\n"
+            "5. If a tool returns pagination metadata (`page`, `pageSize`, `total`), explicitly note how "
+            "many records were sampled out of the total so users understand data coverage.\n"
+            "6. Keep your reply concise, structured with clear bullet points, and directly actionable."
         )
 
     async def run_chat(
@@ -396,12 +575,14 @@ class EcoPulseOrchestrator:
                     tool_trace=tool_trace,
                 )
                 if reply:
+                    extras = self._build_structured_extras(tool_trace, lang, role)
                     return {
                         "reply": reply,
                         "language": lang,
                         "persona": role,
                         "mode": "gemini",
                         "tool_trace": tool_trace,
+                        **extras,
                     }
             except Exception as exc:
                 logger.warning(
@@ -415,12 +596,14 @@ class EcoPulseOrchestrator:
             persona=role,
             tool_trace=tool_trace,
         )
+        extras = self._build_structured_extras(tool_trace, lang, role)
         return {
             "reply": reply,
             "language": lang,
             "persona": role,
             "mode": "mock_agent",
             "tool_trace": tool_trace,
+            **extras,
         }
 
     async def _run_gemini(
@@ -435,7 +618,12 @@ class EcoPulseOrchestrator:
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        client = genai.Client(
+            api_key=settings.GEMINI_API_KEY,
+            http_options=types.HttpOptions(
+                timeout=int(settings.REQUEST_TIMEOUT_SECONDS * 1000)
+            ),
+        )
         system_instruction = self._build_system_instruction(language, persona)
         tools = build_gemini_tools()
 
@@ -627,10 +815,11 @@ class EcoPulseOrchestrator:
         self, persona: str, quality_status: str, t: dict[str, str]
     ) -> str:
         """Pick a persona-tailored takeaway based on dataset health."""
+        canonical = _canonical_persona(persona)
         is_clean = (quality_status or "good").strip().lower() in {"good", "healthy"}
-        if persona == "analyst":
+        if canonical == "analyst":
             return t["action_analyst_healthy"] if is_clean else t["action_analyst_warn"]
-        if persona == "city_officer":
+        if canonical == "city_officer":
             return t["action_city_healthy"] if is_clean else t["action_city_warn"]
         return t["action_field_healthy"] if is_clean else t["action_field_warn"]
 
@@ -674,10 +863,11 @@ class EcoPulseOrchestrator:
         ]
 
         if numeric_stats:
+            is_analyst = _canonical_persona(persona) == "analyst"
             lines.append(f"**{t['metrics_heading']}:**")
             for col, stats in list(numeric_stats.items())[:5]:
-                label = col if persona == "analyst" else _pretty_column_name(col)
-                if persona == "analyst":
+                label = col if is_analyst else _pretty_column_name(col)
+                if is_analyst:
                     lines.append(
                         f"- `{label}`: mean={_format_num(stats.get('mean'))}, "
                         f"median={_format_num(stats.get('median'))}, "
@@ -766,13 +956,14 @@ class EcoPulseOrchestrator:
             f"**{t['comparison_title'].format(count=len(datasets))}**",
             "",
         ]
+        is_analyst = _canonical_persona(persona) == "analyst"
         for ds in datasets:
             q = ds.get("quality") or {}
             stats = ds.get("numeric_stats") or {}
             first_metric = ""
             if stats:
                 col, col_stats = next(iter(stats.items()))
-                label = col if persona == "analyst" else _pretty_column_name(col)
+                label = col if is_analyst else _pretty_column_name(col)
                 first_metric = f" · {label} avg {_format_num(col_stats.get('mean'))}"
 
             lines.append(
@@ -792,7 +983,7 @@ class EcoPulseOrchestrator:
         lines.append(f"**{t['shared_metrics_heading']}:**")
         if isinstance(shared_metrics, dict) and shared_metrics:
             for metric, details in list(shared_metrics.items())[:4]:
-                label = metric if persona == "analyst" else _pretty_column_name(metric)
+                label = metric if is_analyst else _pretty_column_name(metric)
                 if isinstance(details, dict):
                     per_ds_parts = [
                         f"{ds_id}: avg {_format_num(vals.get('mean'))} "
@@ -818,3 +1009,392 @@ class EcoPulseOrchestrator:
             ]
         )
         return "\n".join(lines)
+
+    def _build_structured_extras(
+        self,
+        tool_trace: list[dict[str, Any]],
+        language: str,
+        persona: str,
+    ) -> dict[str, Any]:
+        """Build Project_Context.md structured fields (visuals, action_checklist, follow_up_prompts)."""
+        datasets = load_datasets()
+        dataset_map = {str(ds["id"]): ds for ds in datasets if ds.get("id")}
+
+        geo_map = self._build_geo_map(tool_trace, dataset_map)
+        comparison_matrix = self._build_comparison_matrix(tool_trace)
+        action_checklist = self._build_action_checklist(tool_trace, persona)
+        follow_up_prompts = self._build_follow_up_prompts(
+            tool_trace, datasets, language
+        )
+
+        visuals: dict[str, Any] = {}
+        if geo_map is not None:
+            visuals["geo_map"] = geo_map
+        if comparison_matrix is not None:
+            visuals["comparison_matrix"] = comparison_matrix
+
+        return {
+            "visuals": visuals or None,
+            "action_checklist": action_checklist,
+            "follow_up_prompts": follow_up_prompts,
+        }
+
+    def _collect_inspected_datasets(
+        self,
+        tool_trace: list[dict[str, Any]],
+        dataset_map: dict[str, dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Extract unique dataset summaries inspected during the current turn."""
+        seen: dict[str, dict[str, Any]] = {}
+        for entry in tool_trace:
+            if entry.get("status") != "ok":
+                continue
+            tool_name = entry.get("tool")
+            summary = entry.get("summary") or {}
+            if tool_name in {"fetch_dataset", "check_data_quality"}:
+                ds_id = str(entry.get("dataset_id") or "")
+                if not ds_id:
+                    continue
+                ds_meta = dataset_map.get(ds_id, {})
+                seen[ds_id] = {
+                    "dataset_id": ds_id,
+                    "dataset_name": entry.get("dataset_name") or ds_meta.get("name", ds_id),
+                    "region": ds_meta.get("region", ""),
+                    "domain": ds_meta.get("domain", ""),
+                    "region_centroid": ds_meta.get("region_centroid"),
+                    "record_count": summary.get("record_count", 0),
+                    "numeric_stats": summary.get("numeric_stats") or {},
+                    "sample_rows": summary.get("sample_rows") or [],
+                    "quality": entry.get("quality") or summary.get("quality") or {},
+                    "pagination": entry.get("pagination") or summary.get("pagination"),
+                }
+            elif tool_name == "compare_datasets":
+                for ds_item in summary.get("datasets") or []:
+                    ds_id = str(ds_item.get("dataset_id") or "")
+                    if not ds_id:
+                        continue
+                    ds_meta = dataset_map.get(ds_id, {})
+                    seen[ds_id] = {
+                        "dataset_id": ds_id,
+                        "dataset_name": ds_item.get("dataset_name") or ds_meta.get("name", ds_id),
+                        "region": ds_item.get("region") or ds_meta.get("region", ""),
+                        "domain": ds_item.get("domain") or ds_meta.get("domain", ""),
+                        "region_centroid": ds_item.get("region_centroid") or ds_meta.get("region_centroid"),
+                        "record_count": ds_item.get("record_count", 0),
+                        "numeric_stats": ds_item.get("numeric_stats") or {},
+                        "sample_rows": ds_item.get("sample_rows") or [],
+                        "quality": ds_item.get("quality") or {},
+                        "pagination": ds_item.get("pagination"),
+                    }
+        return list(seen.values())
+
+    def _build_geo_map(
+        self,
+        tool_trace: list[dict[str, Any]],
+        dataset_map: dict[str, dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Build visuals.geo_map from detected lat/lon columns or region centroid fallback."""
+        inspected = self._collect_inspected_datasets(tool_trace, dataset_map)
+        if not inspected:
+            return None
+
+        markers: list[dict[str, Any]] = []
+        fallback_zones: list[dict[str, Any]] = []
+
+        for ds in inspected:
+            ds_id = ds["dataset_id"]
+            ds_name = ds["dataset_name"]
+            q = ds.get("quality") or {}
+            status = str(q.get("status") or "good").lower()
+            if status not in {"good", "warning", "critical"}:
+                status = "good"
+
+            found_for_ds = False
+            for idx, row in enumerate(ds.get("sample_rows") or []):
+                if not isinstance(row, dict):
+                    continue
+                lat_key, lon_key = _detect_lat_lon_keys(row)
+                if not lat_key or not lon_key:
+                    continue
+                lat = _to_float(row.get(lat_key))
+                lon = _to_float(row.get(lon_key))
+                if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    continue
+                found_for_ds = True
+                row_id = (
+                    row.get("station_id")
+                    or row.get("sensor_id")
+                    or row.get("fieldUuid")
+                    or row.get("field_id")
+                    or row.get("id")
+                    or f"{ds_id}-{idx + 1}"
+                )
+                metrics = {
+                    _pretty_column_name(k): v
+                    for k, v in row.items()
+                    if k not in {lat_key, lon_key}
+                    and isinstance(v, (int, float))
+                    and not isinstance(v, bool)
+                }
+                markers.append(
+                    {
+                        "id": str(row_id),
+                        "label": f"{ds_name} — {row_id}",
+                        "lat": round(lat, 6),
+                        "lon": round(lon, 6),
+                        "status": status,
+                        "metrics": dict(list(metrics.items())[:4]),
+                    }
+                )
+
+            if not found_for_ds:
+                ds_meta = dataset_map.get(ds_id) or {"region": ds.get("region", "")}
+                centroid = _resolve_region_centroid(
+                    {"region_centroid": ds.get("region_centroid"), "region": ds_meta.get("region", "")}
+                )
+                top_metrics = {
+                    _pretty_column_name(col): stats.get("mean")
+                    for col, stats in list((ds.get("numeric_stats") or {}).items())[:3]
+                    if isinstance(stats, dict)
+                }
+                fallback_zones.append(
+                    {
+                        "id": ds_id,
+                        "label": ds_name,
+                        "region": ds.get("region", ""),
+                        "lat": centroid[0],
+                        "lon": centroid[1],
+                        "status": status,
+                        "quality_score": q.get("score"),
+                        "record_count": ds.get("record_count", 0),
+                        "metrics": top_metrics,
+                    }
+                )
+
+        if markers:
+            avg_lat = round(sum(m["lat"] for m in markers) / len(markers), 5)
+            avg_lon = round(sum(m["lon"] for m in markers) / len(markers), 5)
+            return {
+                "coordinate_source": "detected_columns",
+                "center": [avg_lat, avg_lon],
+                "zoom": 10,
+                "markers": markers[:20],
+                "fallback_zones": fallback_zones,
+            }
+
+        if fallback_zones:
+            center = [fallback_zones[0]["lat"], fallback_zones[0]["lon"]]
+            fallback_markers = [
+                {
+                    "id": z["id"],
+                    "label": z["label"],
+                    "lat": z["lat"],
+                    "lon": z["lon"],
+                    "status": z["status"],
+                    "metrics": z["metrics"],
+                }
+                for z in fallback_zones
+            ]
+            return {
+                "coordinate_source": "region_centroid_fallback",
+                "center": center,
+                "zoom": 8,
+                "markers": fallback_markers,
+                "fallback_zones": fallback_zones,
+            }
+
+        return None
+
+    def _build_comparison_matrix(
+        self,
+        tool_trace: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Build visuals.comparison_matrix when compare_datasets ran."""
+        for entry in reversed(tool_trace):
+            if entry.get("tool") != "compare_datasets" or entry.get("status") != "ok":
+                continue
+            summary = entry.get("summary") or {}
+            ds_list = summary.get("datasets") or []
+            if len(ds_list) < 2:
+                continue
+
+            entities = [str(ds["dataset_id"]) for ds in ds_list if ds.get("dataset_id")]
+            rows: list[dict[str, Any]] = []
+
+            # Row 1: Data Quality Score
+            q_values = {
+                str(ds["dataset_id"]): (ds.get("quality") or {}).get("score", 0)
+                for ds in ds_list
+            }
+            q_nums = [float(v) for v in q_values.values() if isinstance(v, (int, float))]
+            q_delta = (
+                f"{_format_num(max(q_nums) - min(q_nums))} pts spread"
+                if len(q_nums) >= 2
+                else ""
+            )
+            rows.append(
+                {
+                    "metric": "Data Quality Score",
+                    "values": q_values,
+                    "delta_label": q_delta,
+                }
+            )
+
+            # Row 2: Records Analyzed
+            rec_values = {
+                str(ds["dataset_id"]): int(ds.get("record_count", 0))
+                for ds in ds_list
+            }
+            rec_nums = list(rec_values.values())
+            rec_delta = (
+                f"{max(rec_nums) - min(rec_nums)} rows diff"
+                if len(rec_nums) >= 2
+                else ""
+            )
+            rows.append(
+                {
+                    "metric": "Records Analyzed",
+                    "values": rec_values,
+                    "delta_label": rec_delta,
+                }
+            )
+
+            # Shared numeric metrics
+            comparison = summary.get("comparison") or {}
+            shared = comparison.get("shared_numeric_metrics") or {}
+            if isinstance(shared, dict):
+                for metric_name, per_ds in list(shared.items())[:5]:
+                    if not isinstance(per_ds, dict):
+                        continue
+                    vals = {
+                        ds_id: vals_obj.get("mean")
+                        for ds_id, vals_obj in per_ds.items()
+                        if isinstance(vals_obj, dict)
+                    }
+                    nums = [float(v) for v in vals.values() if isinstance(v, (int, float))]
+                    delta = (
+                        f"Δ {_format_num(max(nums) - min(nums))}"
+                        if len(nums) >= 2
+                        else ""
+                    )
+                    rows.append(
+                        {
+                            "metric": _pretty_column_name(metric_name).title(),
+                            "values": vals,
+                            "delta_label": delta,
+                        }
+                    )
+
+            return {
+                "title": "Cross-Pilot Comparison",
+                "entities": entities,
+                "rows": rows,
+            }
+
+        return None
+
+    def _build_action_checklist(
+        self,
+        tool_trace: list[dict[str, Any]],
+        persona: str,
+    ) -> list[dict[str, str]]:
+        """Derive prioritized now/today/monitor actions strictly from tool_trace quality signals."""
+        checklist: list[dict[str, str]] = []
+        canonical = _canonical_persona(persona)
+
+        for entry in tool_trace:
+            if entry.get("status") != "ok":
+                continue
+            ds_name = str(entry.get("dataset_name") or entry.get("dataset_id") or "Dataset")
+            quality = entry.get("quality") or {}
+            if not quality:
+                continue
+
+            outliers = int(quality.get("outlier_count") or 0)
+            stale = int(quality.get("stale_count") or 0)
+            missing = int(quality.get("missing_count") or 0)
+            flags = quality.get("flags") or []
+            pagination = entry.get("pagination")
+
+            if outliers > 0:
+                detail = next((f for f in flags if "outlier" in f.lower()), f"{outliers} statistical outlier(s) detected.")
+                title = (
+                    f"Inspect anomalous sensor or valve reading in {ds_name}"
+                    if canonical == "field_operator"
+                    else f"Investigate {outliers} outlier(s) in {ds_name}"
+                )
+                checklist.append({"urgency": "now", "title": title, "detail": detail})
+
+            if stale > 0:
+                detail = next((f for f in flags if "stale" in f.lower()), f"{stale} stale record(s) detected.")
+                checklist.append(
+                    {
+                        "urgency": "today",
+                        "title": f"Verify telemetry freshness for {ds_name}",
+                        "detail": detail,
+                    }
+                )
+
+            if missing > 0:
+                detail = next((f for f in flags if "missing" in f.lower()), f"{missing} missing value(s) detected.")
+                checklist.append(
+                    {
+                        "urgency": "today",
+                        "title": f"Check missing sensor fields in {ds_name}",
+                        "detail": detail,
+                    }
+                )
+
+            if isinstance(pagination, dict) and pagination.get("total"):
+                total = pagination.get("total")
+                page_size = pagination.get("pageSize", pagination.get("page_size", ""))
+                checklist.append(
+                    {
+                        "urgency": "monitor",
+                        "title": f"Filter recent time window on {ds_name}",
+                        "detail": f"Currently inspecting a bounded page ({page_size} of {total} total records); pass fromTime/toTime for targeted analysis.",
+                    }
+                )
+
+        if not checklist and any(e.get("status") == "ok" for e in tool_trace):
+            checklist.append(
+                {
+                    "urgency": "monitor",
+                    "title": "Continue routine telemetry monitoring",
+                    "detail": "No missing values, stale timestamps, or statistical outliers were flagged in the inspected data.",
+                }
+            )
+
+        return checklist[:5]
+
+    def _build_follow_up_prompts(
+        self,
+        tool_trace: list[dict[str, Any]],
+        datasets: list[dict[str, Any]],
+        language: str,
+    ) -> list[str]:
+        """Generate 2-3 clickable contextual follow-up prompts grounded in datasets.json."""
+        prompts: list[str] = []
+        inspected_ids = [
+            str(e.get("dataset_id"))
+            for e in tool_trace
+            if e.get("status") == "ok" and e.get("dataset_id") and e.get("tool") != "compare_datasets"
+        ]
+        all_ids = [str(ds["id"]) for ds in datasets if ds.get("id")]
+
+        if inspected_ids:
+            primary_id = inspected_ids[0]
+            other_ids = [ds_id for ds_id in all_ids if ds_id != primary_id]
+            if other_ids:
+                prompts.append(f"Compare {primary_id} with {other_ids[0]}")
+            prompts.append(f"Run a full data quality audit on {primary_id}")
+        elif len(all_ids) >= 2:
+            prompts.append(f"Compare {all_ids[0]} with {all_ids[1]}")
+            prompts.append(f"Check data quality for {all_ids[0]}")
+
+        if language != "el":
+            prompts.append("Translate this briefing into Greek (EL)")
+        else:
+            prompts.append("Summarize this briefing in English (EN)")
+
+        return prompts[:3]

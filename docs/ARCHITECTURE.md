@@ -25,7 +25,7 @@ flowchart LR
 ---
 
 ## DS2 Local Catalog Integration Model
-Per the official `ds2-eu/HackathonDS2` guide (`hacka context/localcatalog/README.md`):
+Per the official `ds2-eu/HackathonDS2` guide (`hacka context/localcatalog/README.md`) and our live portal/catalog exploration ([DS2_CATALOG_AND_PORTAL_GUIDE.md](DS2_CATALOG_AND_PORTAL_GUIDE.md)):
 1. **Access Acquisition:** Operators acquire Data Offers via **DS2 Portal -> Dash -> Local Catalog -> Consumer -> My Acquired Assets -> Request Access -> Use Saved Agreement -> Transfer with Saved Agreement -> Fetch Data**.
 2. **Per-Offer Credentials:** Each Data Offer provides its own **Endpoint URL** (`<ENDPOINT_URL>`) and **Authorization Token** (`<AUTHORIZATION_TOKEN>`), passed verbatim via `Authorization: <AUTHORIZATION_TOKEN>` (without forcing an extra `Bearer ` prefix).
 3. **Pagination & Time-Range Filtering:** Large DS2 offers (e.g., 245,000+ rows) return paginated envelopes such as `{ "page": 1, "pageSize": 100, "total": 245767, "items": [...] }` and may support optional query parameters:
@@ -58,7 +58,7 @@ Returns service health, active execution mode, and registry count.
   "llm_configured": false,
   "dataset_count": 3,
   "supported_languages": ["en", "el", "sl", "ro"],
-  "supported_personas": ["field_operator", "city_officer", "analyst"]
+  "supported_personas": ["farmer", "agronomist", "regional_officer", "field_operator", "analyst", "city_officer"]
 }
 ```
 
@@ -85,17 +85,22 @@ Returns all datasets currently registered in `backend/config/datasets.json`. The
   "use_mock_data": true
 }
 ```
-> **Live DS2 Offer Fields (Optional Extensions):** Each entry may also include `endpoint_url` (full Local Catalog URL), `auth_token_env` (env var name storing that offer's token), and `default_query_params` (e.g., `{"page": 1, "pageSize": 100}`).
+> **Live DS2 Offer Fields (Optional Extensions):** Each entry may also include `endpoint_url` (full Local Catalog URL), `auth_token_env` (env var name storing that offer's token), `region_centroid` (`[lat, lon]` fallback for Geo-Map), and `default_query_params` (e.g., `{"page": 1, "pageSize": 100}`).
 
-### 3. `POST /api/chat`
-Processes a natural-language question, executes dynamic DS2 Connector tools, runs schema-agnostic normalization & quality checks, and returns both the human-readable insight and full `tool_trace`.
+### 3. `GET /api/datasets/{dataset_id}/inspect`
+Fetches, normalizes, and audits a single registered dataset directly (non-chatbot one-click inspection) with optional DS2 pagination and time-range filters:
+- Query params: `page` (`>= 1`), `pageSize` (`1`–`500`), `fromTime` (ISO-8601), `toTime` (ISO-8601).
+- Returns normalized `record_count`, `columns`, `numeric_stats`, `sample_rows`, `quality`, `pagination`, and `tool_trace`.
+
+### 4. `POST /api/chat`
+Processes a natural-language question, executes dynamic DS2 Connector tools (with optional `page`, `pageSize`, `fromTime`, `toTime`), runs schema-agnostic normalization & quality checks, and returns the human-readable insight, structured visual aids (`visuals`, `action_checklist`, `follow_up_prompts`), and full `tool_trace`.
 
 **Request:**
 ```json
 {
   "message": "Check data quality and summarize pilot_agri_demo",
   "language": "en",
-  "persona": "field_operator",
+  "persona": "farmer",
   "history": [
     { "role": "user", "content": "..." },
     { "role": "assistant", "content": "..." }
@@ -103,7 +108,7 @@ Processes a natural-language question, executes dynamic DS2 Connector tools, run
 }
 ```
 - `language`: `"en"` | `"el"` | `"sl"` | `"ro"` (defaults to `"en"`).
-- `persona`: `"field_operator"` | `"city_officer"` | `"analyst"` (defaults to `"field_operator"`).
+- `persona`: `"farmer"` | `"agronomist"` | `"regional_officer"` (also accepts backwards-compatible aliases `"field_operator"` | `"analyst"` | `"city_officer"`).
 - `history`: optional array of prior chat turns.
 
 **Response (`200 OK`):**
@@ -111,8 +116,34 @@ Processes a natural-language question, executes dynamic DS2 Connector tools, run
 {
   "reply": "Human-readable insight tailored to persona and language...",
   "language": "en",
-  "persona": "field_operator",
+  "persona": "farmer",
   "mode": "gemini",
+  "visuals": {
+    "geo_map": {
+      "coordinate_source": "detected_columns | region_centroid_fallback",
+      "center": [39.639, 22.419],
+      "zoom": 8,
+      "markers": [],
+      "fallback_zones": []
+    },
+    "comparison_matrix": {
+      "title": "Cross-Pilot Comparison",
+      "entities": ["pilot_agri_demo", "pilot_water_grid_demo"],
+      "rows": []
+    }
+  },
+  "action_checklist": [
+    {
+      "urgency": "now",
+      "title": "Inspect anomalous sensor or valve reading",
+      "detail": "1 statistical outlier(s) detected..."
+    }
+  ],
+  "follow_up_prompts": [
+    "Compare pilot_agri_demo with pilot_water_grid_demo",
+    "Run a full data quality audit on pilot_agri_demo",
+    "Translate this briefing into Greek (EL)"
+  ],
   "tool_trace": [
     {
       "tool": "fetch_dataset",
@@ -122,6 +153,8 @@ Processes a natural-language question, executes dynamic DS2 Connector tools, run
       "status": "ok",
       "latency_ms": 4.2,
       "source_mode": "mock",
+      "pagination": { "page": 1, "pageSize": 100, "total": 8 },
+      "query_params": { "page": 1, "pageSize": 100 },
       "quality": {
         "score": 80,
         "status": "warning",
