@@ -1,24 +1,106 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  Code2,
   Database,
+  Eye,
   GitCompareArrows,
   Loader2,
   MapPin,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Table as TableIcon,
   Tag,
+  X,
 } from 'lucide-react';
+import { inspectDataset } from '../api.js';
+import { buildPreviewInspectResponse } from '../utils/previewFallback.js';
+
+function formatInspectCell(value) {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'number') {
+    return Number.isInteger(value) ? String(value) : value.toFixed(2);
+  }
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
 
 export default function DataOffersView({
   datasets,
   datasetsLoading,
   onRunPromptInChat,
+  previewMode = false,
+  initialInspectId = null,
+  onClearInitialInspect,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDomain, setSelectedDomain] = useState('all');
   const [selectedIds, setSelectedIds] = useState([]);
+
+  const [inspectTarget, setInspectTarget] = useState(null);
+  const [inspectPage, setInspectPage] = useState(1);
+  const [inspectPageSize, setInspectPageSize] = useState(25);
+  const [inspectFromTime, setInspectFromTime] = useState('');
+  const [inspectToTime, setInspectToTime] = useState('');
+  const [inspectViewMode, setInspectViewMode] = useState('table');
+  const [inspectLoading, setInspectLoading] = useState(false);
+  const [inspectError, setInspectError] = useState('');
+  const [inspectData, setInspectData] = useState(null);
+
+  const runInspect = async (ds, opts = {}) => {
+    if (!ds?.id) return;
+    const page = opts.page ?? inspectPage;
+    const pageSize = opts.pageSize ?? inspectPageSize;
+    const fromTime = opts.fromTime ?? inspectFromTime;
+    const toTime = opts.toTime ?? inspectToTime;
+
+    setInspectLoading(true);
+    setInspectError('');
+    try {
+      const payload = previewMode
+        ? buildPreviewInspectResponse(ds.id, { page, pageSize, fromTime, toTime })
+        : await inspectDataset(ds.id, { page, pageSize, fromTime, toTime });
+      setInspectData(payload);
+    } catch (err) {
+      setInspectError(err?.message || 'Unable to inspect this DS2 offer.');
+      setInspectData(null);
+    } finally {
+      setInspectLoading(false);
+    }
+  };
+
+  const openInspector = (ds) => {
+    setInspectTarget(ds);
+    setInspectPage(1);
+    setInspectPageSize(25);
+    setInspectFromTime('');
+    setInspectToTime('');
+    setInspectViewMode('table');
+    runInspect(ds, { page: 1, pageSize: 25, fromTime: '', toTime: '' });
+  };
+
+  useEffect(() => {
+    if (!inspectTarget) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setInspectTarget(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inspectTarget]);
+
+  useEffect(() => {
+    if (!initialInspectId || !Array.isArray(datasets) || datasets.length === 0) return;
+    const matched = datasets.find((item) => item.id === initialInspectId);
+    if (matched) {
+      openInspector(matched);
+      if (onClearInitialInspect) onClearInitialInspect();
+    }
+  }, [initialInspectId, datasets]);
 
   const domains = useMemo(() => {
     const set = new Set();
@@ -214,11 +296,13 @@ export default function DataOffersView({
                     )}
                   </div>
 
-                  <div className="mt-3.5 flex items-center gap-2">
+                  <div className="mt-3.5 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => onRunPromptInChat(`Summarize ${ds.name || ds.id}`)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold transition-colors"
+                      onClick={() =>
+                        onRunPromptInChat(`What do the latest readings say for ${ds.name || ds.id}?`)
+                      }
+                      className="flex-1 min-w-[110px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold transition-colors"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       <span>Summarize</span>
@@ -227,10 +311,20 @@ export default function DataOffersView({
                     <button
                       type="button"
                       onClick={() => onRunPromptInChat(`Check data quality of ${ds.id}`)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F7FAF7] hover:bg-[#E8F5EC] text-[#14532D] border border-[#DCE5DE] hover:border-[#C6E7D0] text-xs font-semibold transition-colors"
+                      className="flex-1 min-w-[110px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F7FAF7] hover:bg-[#E8F5EC] text-[#14532D] border border-[#DCE5DE] hover:border-[#C6E7D0] text-xs font-semibold transition-colors"
                     >
                       <ShieldCheck className="h-3.5 w-3.5 text-[#15803D]" />
-                      <span>Quality Audit</span>
+                      <span>Quality</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openInspector(ds)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#F7FAF7] text-[#0F1F16] border border-[#DCE5DE] hover:border-[#15803D] text-xs font-semibold transition-colors"
+                      title="Inspect live paginated records and quality flags"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-[#15803D]" />
+                      <span>Inspect</span>
                     </button>
                   </div>
                 </article>
@@ -239,6 +333,257 @@ export default function DataOffersView({
           </div>
         )}
       </div>
+
+      {/* Direct Dataset Inspector Modal */}
+      {inspectTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F1F16]/40 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Inspect ${inspectTarget.name || inspectTarget.id}`}
+        >
+          <div className="bg-white rounded-2xl border border-[#DCE5DE] shadow-float w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[#DCE5DE] bg-[#F7FAF7] flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-[#0F1F16] truncate">
+                  {inspectTarget.name || inspectTarget.id}
+                </h3>
+                <div className="mt-0.5 font-mono text-[11px] text-[#5B7063] truncate">
+                  {inspectData?.endpoint || inspectTarget.endpoint_url || inspectTarget.endpoint_path || inspectTarget.id}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setInspectTarget(null)}
+                aria-label="Close dataset inspector"
+                className="h-8 w-8 rounded-lg border border-[#DCE5DE] bg-white hover:bg-[#EEF4EF] flex items-center justify-center text-[#42584B] shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Filter & Pagination Bar */}
+            <div className="px-4 sm:px-5 py-2.5 border-b border-[#DCE5DE] bg-white flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <label className="inline-flex items-center gap-1.5 text-[#42584B]">
+                  <span className="font-medium">Rows</span>
+                  <select
+                    value={inspectPageSize}
+                    onChange={(e) => {
+                      const nextSize = Number(e.target.value);
+                      setInspectPageSize(nextSize);
+                      setInspectPage(1);
+                      runInspect(inspectTarget, { page: 1, pageSize: nextSize });
+                    }}
+                    className="rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] px-2 py-1 font-mono text-[#0F1F16]"
+                  >
+                    {[10, 25, 50, 100].map((size) => (
+                      <option key={size} value={size}>
+                        {size}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <input
+                  type="text"
+                  value={inspectFromTime}
+                  onChange={(e) => setInspectFromTime(e.target.value)}
+                  placeholder="fromTime (ISO)"
+                  className="w-32 sm:w-36 rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] px-2.5 py-1 text-xs font-mono text-[#0F1F16] placeholder:text-[#5B7063]"
+                />
+                <input
+                  type="text"
+                  value={inspectToTime}
+                  onChange={(e) => setInspectToTime(e.target.value)}
+                  placeholder="toTime (ISO)"
+                  className="w-32 sm:w-36 rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] px-2.5 py-1 text-xs font-mono text-[#0F1F16] placeholder:text-[#5B7063]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInspectPage(1);
+                    runInspect(inspectTarget, { page: 1 });
+                  }}
+                  disabled={inspectLoading}
+                  className="px-2.5 py-1 rounded-lg bg-[#E8F5EC] hover:bg-[#D5EEDD] text-[#14532D] border border-[#C6E7D0] text-xs font-semibold transition-colors disabled:opacity-50"
+                >
+                  Apply
+                </button>
+              </div>
+
+              <div className="inline-flex rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setInspectViewMode('table')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                    inspectViewMode === 'table'
+                      ? 'bg-white text-[#14532D] shadow-float-sm'
+                      : 'text-[#42584B] hover:text-[#0F1F16]'
+                  }`}
+                >
+                  <TableIcon className="h-3.5 w-3.5" />
+                  <span>Table</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectViewMode('json')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                    inspectViewMode === 'json'
+                      ? 'bg-white text-[#14532D] shadow-float-sm'
+                      : 'text-[#42584B] hover:text-[#0F1F16]'
+                  }`}
+                >
+                  <Code2 className="h-3.5 w-3.5" />
+                  <span>JSON</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F3F6F3]/40">
+              {inspectLoading ? (
+                <div className="h-44 flex items-center justify-center gap-2 text-sm text-[#42584B]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#15803D]" />
+                  <span>Fetching live DS2 page...</span>
+                </div>
+              ) : inspectError ? (
+                <div className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-xs text-[#881337]">
+                  {inspectError}
+                </div>
+              ) : inspectData ? (
+                <>
+                  {inspectData.quality && (
+                    <div className="rounded-xl border border-[#DCE5DE] bg-white p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        {inspectData.quality.status === 'critical' ? (
+                          <ShieldAlert className="h-4 w-4 text-[#BE123C]" />
+                        ) : inspectData.quality.status === 'warning' ? (
+                          <AlertTriangle className="h-4 w-4 text-[#B45309]" />
+                        ) : (
+                          <ShieldCheck className="h-4 w-4 text-[#15803D]" />
+                        )}
+                        <span className="font-bold text-[#0F1F16]">
+                          Data Quality: {inspectData.quality.score ?? '—'}/100
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-3 text-[11px] text-[#42584B] tabular-nums">
+                        <span>Missing: <strong>{inspectData.quality.missing_count ?? 0}</strong></span>
+                        <span>Stale: <strong>{inspectData.quality.stale_count ?? 0}</strong></span>
+                        <span>Outliers: <strong>{inspectData.quality.outlier_count ?? 0}</strong></span>
+                        <span>Records: <strong>{inspectData.quality.record_count ?? 0}</strong></span>
+                      </div>
+                    </div>
+                  )}
+
+                  {inspectViewMode === 'json' ? (
+                    <pre className="rounded-xl border border-[#DCE5DE] bg-[#0F1F16] text-[#E8F5EC] p-3.5 text-[11px] font-mono overflow-x-auto max-h-[360px] leading-relaxed">
+                      {JSON.stringify(inspectData, null, 2)}
+                    </pre>
+                  ) : (() => {
+                    const rows = inspectData.summary?.sample_rows || [];
+                    const cols =
+                      inspectData.summary?.columns ||
+                      (rows[0] ? Object.keys(rows[0]) : []);
+                    if (rows.length === 0) {
+                      return (
+                        <div className="rounded-xl border border-dashed border-[#DCE5DE] bg-white p-6 text-center text-xs text-[#5B7063]">
+                          No records returned for this page or time window.
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="rounded-xl border border-[#DCE5DE] bg-white overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-[#F7FAF7] border-b border-[#DCE5DE]">
+                              {cols.map((col) => (
+                                <th
+                                  key={col}
+                                  className="px-3 py-2 font-mono text-[11px] font-semibold text-[#14532D] whitespace-nowrap"
+                                >
+                                  {col}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#DCE5DE]">
+                            {rows.map((row, rIdx) => (
+                              <tr key={rIdx} className="hover:bg-[#F7FAF7]">
+                                {cols.map((col) => (
+                                  <td
+                                    key={col}
+                                    className="px-3 py-2 font-mono tabular-nums text-[11px] text-[#0F1F16] whitespace-nowrap"
+                                  >
+                                    {formatInspectCell(row?.[col])}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })()}
+                </>
+              ) : null}
+            </div>
+
+            {/* Modal Footer: Pagination & Ask CTA */}
+            <div className="px-4 sm:px-5 py-3 border-t border-[#DCE5DE] bg-[#F7FAF7] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 text-xs text-[#42584B] font-mono tabular-nums">
+                <button
+                  type="button"
+                  disabled={inspectLoading || inspectPage <= 1}
+                  onClick={() => {
+                    const prev = Math.max(1, inspectPage - 1);
+                    setInspectPage(prev);
+                    runInspect(inspectTarget, { page: prev });
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DCE5DE] bg-white hover:bg-[#EEF4EF] text-[#0F1F16] disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Prev</span>
+                </button>
+                <span>
+                  Page {inspectData?.pagination?.page ?? inspectPage}
+                  {typeof inspectData?.pagination?.total === 'number'
+                    ? ` · Total ${inspectData.pagination.total.toLocaleString()}`
+                    : ''}
+                </span>
+                <button
+                  type="button"
+                  disabled={inspectLoading}
+                  onClick={() => {
+                    const next = inspectPage + 1;
+                    setInspectPage(next);
+                    runInspect(inspectTarget, { page: next });
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DCE5DE] bg-white hover:bg-[#EEF4EF] text-[#0F1F16] disabled:opacity-40"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = inspectTarget;
+                  setInspectTarget(null);
+                  onRunPromptInChat(`What do the latest readings say for ${target.name || target.id}?`);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold transition-colors"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Ask Iridescence about this offer</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

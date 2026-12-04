@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { fetchDatasets, fetchHealth, sendChat } from './api.js';
+import { fetchDatasets, fetchHealth, inspectDataset, sendChat } from './api.js';
 import FloatingSidebar from './components/FloatingSidebar.jsx';
 import TopControlStrip, { PERSONA_OPTIONS } from './components/TopControlStrip.jsx';
+import FieldOverviewView from './components/FieldOverviewView.jsx';
 import ChatWorkspace from './components/ChatWorkspace.jsx';
 import ToolTracePanel from './components/ToolTracePanel.jsx';
 import DataOffersView from './components/DataOffersView.jsx';
@@ -11,6 +12,7 @@ import {
   PREVIEW_DATASETS,
   PREVIEW_HEALTH,
   buildPreviewChatResponse,
+  buildPreviewInspectResponse,
 } from './utils/previewFallback.js';
 
 const SESSIONS_STORAGE_KEY = 'iridescence_sessions_v1';
@@ -40,9 +42,16 @@ export default function App() {
   const [initError, setInitError] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
 
-  const [activeView, setActiveView] = useState('chat');
+  const [activeView, setActiveView] = useState('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const [inspectedById, setInspectedById] = useState({});
+  const [inspectingIds, setInspectingIds] = useState(() => new Set());
+  const [lastScannedAt, setLastScannedAt] = useState(null);
+  const [pendingInspectId, setPendingInspectId] = useState(null);
+  const inspectedByIdRef = useRef({});
+  inspectedByIdRef.current = inspectedById;
 
   const [persona, setPersona] = useState('field_operator');
   const [language, setLanguage] = useState('en');
@@ -71,6 +80,7 @@ export default function App() {
         fetchDatasets(),
       ]);
       setPreviewMode(false);
+      setInspectedById({});
       setHealth(healthData);
       setDatasets(Array.isArray(datasetsData?.datasets) ? datasetsData.datasets : []);
     } catch (err) {
@@ -87,6 +97,7 @@ export default function App() {
 
   const enablePreviewMode = useCallback(() => {
     setPreviewMode(true);
+    setInspectedById({});
     setInitError('');
     setHealth(PREVIEW_HEALTH);
     setDatasets(PREVIEW_DATASETS);
@@ -96,6 +107,55 @@ export default function App() {
   useEffect(() => {
     loadBootstrap();
   }, [loadBootstrap]);
+
+  const scanDatasets = useCallback(
+    async (targetList, { force = false, usePreview = previewMode } = {}) => {
+      const candidates = (targetList || []).filter(
+        (ds) => ds?.id && (force || !inspectedByIdRef.current[ds.id])
+      );
+      if (candidates.length === 0) return;
+
+      const ids = candidates.map((ds) => ds.id);
+      setInspectingIds((prev) => {
+        const next = new Set(prev);
+        ids.forEach((id) => next.add(id));
+        return next;
+      });
+
+      const results = await Promise.all(
+        candidates.map(async (ds) => {
+          try {
+            const payload = usePreview
+              ? buildPreviewInspectResponse(ds.id, { page: 1, pageSize: 25 })
+              : await inspectDataset(ds.id, { page: 1, pageSize: 25 });
+            return [ds.id, payload];
+          } catch {
+            return [ds.id, null];
+          }
+        })
+      );
+
+      setInspectedById((prev) => {
+        const next = { ...prev };
+        results.forEach(([id, payload]) => {
+          if (payload) next[id] = payload;
+        });
+        return next;
+      });
+      setInspectingIds((prev) => {
+        const next = new Set(prev);
+        ids.forEach((id) => next.delete(id));
+        return next;
+      });
+      setLastScannedAt(new Date().toISOString());
+    },
+    [previewMode]
+  );
+
+  useEffect(() => {
+    if (!Array.isArray(datasets) || datasets.length === 0) return;
+    scanDatasets(datasets.slice(0, 4), { force: false, usePreview: previewMode });
+  }, [datasets, previewMode, scanDatasets]);
 
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeSessionId) || null,
@@ -240,6 +300,26 @@ export default function App() {
   const personaLabel =
     PERSONA_OPTIONS.find((p) => p.value === persona)?.label || persona;
 
+  const alertCount = useMemo(() => {
+    let count = 0;
+    (datasets || []).forEach((ds) => {
+      const q = inspectedById?.[ds.id]?.quality;
+      if (!q) return;
+      if (Array.isArray(q.flags) && q.flags.length > 0) {
+        count += q.flags.length;
+      } else if (q.status === 'critical' || q.status === 'warning') {
+        count += 1;
+      }
+    });
+    return count;
+  }, [datasets, inspectedById]);
+
+  const handleInspectOfferFromOverview = useCallback((ds) => {
+    if (!ds?.id) return;
+    setPendingInspectId(ds.id);
+    setActiveView('offers');
+  }, []);
+
   return (
     <div className="min-h-screen lg:h-screen bg-[#F3F6F3] text-[#0F1F16] p-3 sm:p-4 flex gap-3 sm:gap-4 overflow-hidden">
       {/* Left Floating Sidebar */}
@@ -252,6 +332,8 @@ export default function App() {
         onSelectView={setActiveView}
         onNewChat={handleNewChat}
         datasetCount={datasets.length}
+        alertCount={alertCount}
+        language={language}
         sessions={sessions}
         activeSessionId={activeSessionId}
         onSelectSession={handleSelectSession}
@@ -273,6 +355,8 @@ export default function App() {
           tracePanelOpen={tracePanelOpen}
           onToggleTracePanel={() => setTracePanelOpen((prev) => !prev)}
           onOpenMobileMenu={() => setMobileSidebarOpen(true)}
+          health={health}
+          previewMode={previewMode}
         />
 
         {initError && (
@@ -302,12 +386,36 @@ export default function App() {
 
         {/* Workspace Body */}
         <main className="flex-1 min-h-0 flex gap-3 sm:gap-4">
-          {activeView === 'offers' ? (
+          {activeView === 'overview' ? (
+            <div className="flex-1 min-w-0 h-full min-h-0">
+              <FieldOverviewView
+                datasets={datasets}
+                datasetsLoading={datasetsLoading}
+                inspectedById={inspectedById}
+                inspectingIds={inspectingIds}
+                lastScannedAt={lastScannedAt}
+                onRefreshOverview={() =>
+                  scanDatasets(datasets.slice(0, 4), { force: true, usePreview: previewMode })
+                }
+                onScanSingleOffer={(ds) =>
+                  scanDatasets([ds], { force: true, usePreview: previewMode })
+                }
+                onSendMessage={(promptText) => handleSendMessage(promptText)}
+                onInspectOffer={handleInspectOfferFromOverview}
+                onOpenOffersView={() => setActiveView('offers')}
+                persona={persona}
+                language={language}
+              />
+            </div>
+          ) : activeView === 'offers' ? (
             <div className="flex-1 min-w-0 h-full min-h-0">
               <DataOffersView
                 datasets={datasets}
                 datasetsLoading={datasetsLoading}
                 onRunPromptInChat={(promptText) => handleSendMessage(promptText)}
+                previewMode={previewMode}
+                initialInspectId={pendingInspectId}
+                onClearInitialInspect={() => setPendingInspectId(null)}
               />
             </div>
           ) : (

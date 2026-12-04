@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Compass,
   Database,
   MessageSquareText,
   PanelLeftClose,
@@ -9,36 +10,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-
-function IridescenceMark({ className = 'h-5 w-5' }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      className={className}
-      aria-hidden="true"
-    >
-      <path
-        d="M12 2.5C7.6 5.2 5 9.3 5 13.8C5 17.8 8.1 21 12 21C15.9 21 19 17.8 19 13.8C19 9.3 16.4 5.2 12 2.5Z"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M12 7V17.5"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-      <path
-        d="M12 12.2L15.8 9.8M12 14.8L8.2 12.4"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
+import BrandLogo from './BrandLogo.jsx';
+import { getUiStrings } from '../utils/i18n.js';
 
 function formatSessionTime(iso) {
   if (!iso) return '';
@@ -57,6 +30,8 @@ export function FloatingSidebarContent({
   onSelectView,
   onNewChat,
   datasetCount,
+  alertCount = 0,
+  language = 'en',
   sessions,
   activeSessionId,
   onSelectSession,
@@ -69,6 +44,7 @@ export function FloatingSidebarContent({
   const isHealthy = health?.status === 'ok';
   const isMockMode = health ? Boolean(health.use_mock_data) : true;
   const llmReady = Boolean(health?.llm_configured);
+  const t = getUiStrings(language);
 
   return (
     <div className="flex flex-col h-full bg-white rounded-2xl border border-[#DCE5DE] shadow-float overflow-hidden select-none">
@@ -79,8 +55,8 @@ export function FloatingSidebarContent({
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="h-9 w-9 rounded-xl bg-[#14532D] text-white flex items-center justify-center shrink-0">
-            <IridescenceMark className="h-5 w-5" />
+          <div className="h-9 w-9 rounded-xl bg-[#14532D] text-white flex items-center justify-center shrink-0 overflow-hidden p-1">
+            <BrandLogo className="h-5 w-5" />
           </div>
           {(!collapsed || isMobile) && (
             <div className="min-w-0">
@@ -141,13 +117,13 @@ export function FloatingSidebarContent({
             onNewChat();
             if (isMobile && onCloseMobile) onCloseMobile();
           }}
-          title="New Chat"
+          title={t.newChat}
           className={`w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white font-semibold text-sm transition-colors shadow-float-sm ${
             collapsed && !isMobile ? 'h-10 px-0' : 'h-10 px-3.5'
           }`}
         >
           <Plus className="h-4 w-4 shrink-0" />
-          {(!collapsed || isMobile) && <span>New Chat</span>}
+          {(!collapsed || isMobile) && <span>{t.newChat}</span>}
         </button>
       </div>
 
@@ -156,10 +132,40 @@ export function FloatingSidebarContent({
         <button
           type="button"
           onClick={() => {
+            onSelectView('overview');
+            if (isMobile && onCloseMobile) onCloseMobile();
+          }}
+          title={t.fieldOverview}
+          className={`w-full flex items-center rounded-xl text-sm font-medium transition-colors ${
+            collapsed && !isMobile ? 'justify-center h-10 px-0' : 'justify-between px-3 py-2'
+          } ${
+            activeView === 'overview'
+              ? 'bg-[#E8F5EC] text-[#14532D] border border-[#C6E7D0]'
+              : 'text-[#42584B] hover:bg-[#F7FAF7] hover:text-[#0F1F16] border border-transparent'
+          }`}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <Compass
+              className={`h-4 w-4 shrink-0 ${
+                activeView === 'overview' ? 'text-[#15803D]' : 'text-[#5B7063]'
+              }`}
+            />
+            {(!collapsed || isMobile) && <span className="truncate">{t.fieldOverview}</span>}
+          </span>
+          {(!collapsed || isMobile) && alertCount > 0 && (
+            <span className="font-mono tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
+              {alertCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
             onSelectView('chat');
             if (isMobile && onCloseMobile) onCloseMobile();
           }}
-          title="Iridescence"
+          title={t.askIridescence}
           className={`w-full flex items-center rounded-xl text-sm font-medium transition-colors ${
             collapsed && !isMobile ? 'justify-center h-10 px-0' : 'justify-between px-3 py-2'
           } ${
@@ -174,7 +180,7 @@ export function FloatingSidebarContent({
                 activeView === 'chat' ? 'text-[#15803D]' : 'text-[#5B7063]'
               }`}
             />
-            {(!collapsed || isMobile) && <span className="truncate">Iridescence</span>}
+            {(!collapsed || isMobile) && <span className="truncate">{t.askIridescence}</span>}
           </span>
         </button>
 
@@ -184,7 +190,7 @@ export function FloatingSidebarContent({
             onSelectView('offers');
             if (isMobile && onCloseMobile) onCloseMobile();
           }}
-          title="DS2 Data Offers"
+          title={t.dataOffers}
           className={`w-full flex items-center rounded-xl text-sm font-medium transition-colors ${
             collapsed && !isMobile ? 'justify-center h-10 px-0 relative' : 'justify-between px-3 py-2'
           } ${
@@ -199,7 +205,7 @@ export function FloatingSidebarContent({
                 activeView === 'offers' ? 'text-[#15803D]' : 'text-[#5B7063]'
               }`}
             />
-            {(!collapsed || isMobile) && <span className="truncate">DS2 Data Offers</span>}
+            {(!collapsed || isMobile) && <span className="truncate">{t.dataOffers}</span>}
           </span>
           {(!collapsed || isMobile) && (
             <span
@@ -221,7 +227,7 @@ export function FloatingSidebarContent({
           <>
             <div className="px-3.5 pt-3 pb-1.5 flex items-center justify-between">
               <span className="text-[11px] font-semibold text-[#5B7063] tracking-wide">
-                Recent Sessions
+                {t.recentSessions}
               </span>
               <span className="font-mono tabular-nums text-[11px] text-[#5B7063]">
                 {sessions.length}

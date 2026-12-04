@@ -28,12 +28,20 @@ function escapePopupHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
-export default function GeoMapCard({ geoMap }) {
+export default function GeoMapCard({
+  geoMap,
+  title = 'Field & Station Geo-Map',
+  heightClass = 'h-[220px]',
+  showFallbackZones = true,
+}) {
   const containerRef = useRef(null);
   const mapInstanceRef = useRef(null);
 
   const markers = Array.isArray(geoMap?.markers) ? geoMap.markers : [];
   const fallbackZones = Array.isArray(geoMap?.fallback_zones) ? geoMap.fallback_zones : [];
+  const markersKey = markers
+    .map((m) => `${m.id}:${m.lat}:${m.lon}:${m.status}:${m.label}`)
+    .join('|');
   const center =
     Array.isArray(geoMap?.center) && geoMap.center.length === 2
       ? geoMap.center
@@ -127,7 +135,7 @@ export default function GeoMapCard({ geoMap }) {
         mapInstanceRef.current = null;
       }
     };
-  }, [geoMap, markers.length]);
+  }, [markersKey]);
 
   if (!geoMap || markers.length === 0) return null;
 
@@ -138,7 +146,7 @@ export default function GeoMapCard({ geoMap }) {
       <div className="px-3.5 py-2.5 border-b border-[#DCE5DE] bg-white flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-[#0F1F16]">
           <MapPin className="h-3.5 w-3.5 text-[#15803D]" />
-          <span>Field &amp; Station Geo-Map</span>
+          <span>{title}</span>
         </div>
         <div className="flex items-center gap-2 text-[11px] text-[#5B7063]">
           <span>
@@ -147,9 +155,9 @@ export default function GeoMapCard({ geoMap }) {
         </div>
       </div>
 
-      <div ref={containerRef} className="w-full h-[220px] z-0" />
+      <div ref={containerRef} className={`w-full ${heightClass} z-0`} />
 
-      {fallbackZones.length > 0 && (
+      {showFallbackZones && fallbackZones.length > 0 && (
         <div className="p-3 border-t border-[#DCE5DE] bg-white grid grid-cols-1 sm:grid-cols-2 gap-2">
           {fallbackZones.map((zone) => {
             const st = STATUS_STYLE[zone.status] || STATUS_STYLE.good;
