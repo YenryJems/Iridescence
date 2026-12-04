@@ -508,6 +508,8 @@ export function enrichAssistantMessage(responseData, datasets = []) {
     visuals: {
       geo_map: geoMap,
       comparison_matrix: comparisonMatrix,
+      chart: responseData?.visuals?.chart || null,
+      raw_vs_clean: responseData?.visuals?.raw_vs_clean || null,
     },
     action_checklist: actionChecklist,
     follow_up_prompts: followUpPrompts,
