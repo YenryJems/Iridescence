@@ -58,6 +58,45 @@ _PII_KEY_FRAGMENTS: tuple[str, ...] = (
 _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+")
 _API_KEY_RE = re.compile(r"(?:AQ\.|AIza)[A-Za-z0-9_\-\.]{10,}")
 
+# Short-TTL in-memory cache for DS2 fetches (speeds up follow-up queries & demo flow)
+_FETCH_CACHE_TTL_SECONDS = 60.0
+_FETCH_CACHE: dict[str, tuple[float, dict[str, Any], dict[str, Any] | None]] = {}
+
+
+def _build_raw_vs_clean_preview(raw_rows: Any, clean_rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Build a safe before/after preview showing messy raw keys vs clean human-readable fields."""
+    if not isinstance(raw_rows, list) or not raw_rows or not clean_rows:
+        return None
+    raw_first = raw_rows[0] if isinstance(raw_rows[0], dict) else None
+    clean_first = clean_rows[0] if isinstance(clean_rows[0], dict) else None
+    if not raw_first or not clean_first:
+        return None
+
+    # Scrub only actual secrets/PII from the raw example while keeping messy keys (e.g., fieldId, areaStremma)
+    safe_raw: dict[str, Any] = {}
+    for k, v in list(raw_first.items())[:8]:
+        k_str = str(k)
+        k_low = k_str.lower()
+        if any(frag in k_low for frag in _SECRET_KEY_FRAGMENTS):
+            continue
+        if any(frag in k_low for frag in _PII_KEY_FRAGMENTS):
+            safe_raw[k_str] = "[REDACTED]"
+            continue
+        if isinstance(v, str):
+            v = _JWT_RE.sub("[REDACTED_TOKEN]", v)
+            v = _API_KEY_RE.sub("[REDACTED_KEY]", v)
+        safe_raw[k_str] = v
+
+    human_clean: dict[str, Any] = {}
+    for k, v in list(clean_first.items())[:8]:
+        pretty_key = str(k).split(".")[-1].replace("_", " ").strip()
+        pretty_key = re.sub(r"([a-z])([A-Z])", r"\1 \2", pretty_key).title()
+        if isinstance(v, float):
+            v = round(v, 2)
+        human_clean[pretty_key] = v
+
+    return {"raw_sample": safe_raw, "clean_sample": human_clean}
+
 
 def _sanitize_error(message: str | None) -> str:
     """Scrub any accidental JWTs or API keys from connector error messages."""
@@ -176,8 +215,14 @@ async def _fetch_and_normalize_one(
     dataset: dict[str, Any],
     query_params: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """Fetch a single dataset via DS2ConnectorClient and normalize its payload."""
+    """Fetch a single dataset via DS2ConnectorClient (with 60s TTL cache) and normalize its payload."""
     params = query_params or {}
+    cache_key = f"{dataset.get('id')}|{sorted(params.items())}"
+    now = time.monotonic()
+    cached = _FETCH_CACHE.get(cache_key)
+    if cached is not None and (now - cached[0]) < _FETCH_CACHE_TTL_SECONDS:
+        return cached[1], cached[2]
+
     call_kwargs: dict[str, Any] = {}
     if params:
         try:
@@ -219,6 +264,7 @@ async def _fetch_and_normalize_one(
         fetch_result["raw_payload"],
         check_staleness=not is_historical,
     )
+    _FETCH_CACHE[cache_key] = (now, fetch_result, normalized)
     return fetch_result, normalized
 
 
@@ -353,13 +399,17 @@ async def fetch_dataset(
             "error": error_msg,
         }
 
+    clean_samples = _sanitize_rows(normalized.get("sample_rows", []))
+    raw_vs_clean = _build_raw_vs_clean_preview(normalized.get("sample_rows", []), clean_samples)
     summary: dict[str, Any] = {
         "record_count": normalized.get("record_count", 0),
         "columns": normalized.get("columns", []),
         "numeric_stats": normalized.get("numeric_stats", {}),
         "imputation": normalized.get("imputation"),
-        "sample_rows": _sanitize_rows(normalized.get("sample_rows", [])),
+        "sample_rows": clean_samples,
     }
+    if raw_vs_clean is not None:
+        summary["raw_vs_clean"] = raw_vs_clean
     if pagination is not None:
         summary["pagination"] = pagination
 
@@ -489,13 +539,17 @@ async def check_data_quality(
 
     quality = normalized.get("quality") or {}
     record_count = normalized.get("record_count", 0)
+    clean_samples = _sanitize_rows(normalized.get("sample_rows", []))
+    raw_vs_clean = _build_raw_vs_clean_preview(normalized.get("sample_rows", []), clean_samples)
     summary: dict[str, Any] = {
         "record_count": record_count,
         "columns": normalized.get("columns", []),
         "numeric_stats": normalized.get("numeric_stats", {}),
-        "sample_rows": _sanitize_rows(normalized.get("sample_rows", [])),
+        "sample_rows": clean_samples,
         "quality": quality,
     }
+    if raw_vs_clean is not None:
+        summary["raw_vs_clean"] = raw_vs_clean
     if pagination is not None:
         summary["pagination"] = pagination
 
@@ -925,6 +979,8 @@ async def analyze_dataset(
                     }
                 )
 
+    clean_samples = _sanitize_rows(normalized.get("sample_rows", []))
+    raw_vs_clean = _build_raw_vs_clean_preview(normalized.get("sample_rows", []), clean_samples)
     summary: dict[str, Any] = {
         "record_count": int(len(df)),
         "total_fetched_rows": normalized.get("record_count", 0),
@@ -934,8 +990,10 @@ async def analyze_dataset(
         "filter_applied": filter_applied,
         "grouped_rows": grouped_rows,
         "ranked_rows": _sanitize_rows(ranked_rows),
-        "sample_rows": _sanitize_rows(normalized.get("sample_rows", [])),
+        "sample_rows": clean_samples,
     }
+    if raw_vs_clean is not None:
+        summary["raw_vs_clean"] = raw_vs_clean
     if pagination is not None:
         summary["pagination"] = pagination
 

@@ -47,12 +47,18 @@ _LANGUAGE_METADATA: dict[str, dict[str, str]] = {
 
 _PERSONA_INSTRUCTIONS: dict[str, str] = {
     "field_operator": (
-        "Persona: Farmer / Field Operator (grower, irrigation technician, station operator). "
-        "Use clear, practical, jargon-free operational language. Avoid raw JSON, API, or internal database IDs. "
-        "Keep answers concise (under ~120 words unless the user explicitly asks for a table or detailed breakdown). "
-        "Translate cryptic field names and local units into plain language (e.g., explain stremma as 0.1 hectare / 1,000 m²). "
-        "If sensor telemetry is stale (>48h old), NEVER say 'irrigate today' unconditionally—state the date of the "
-        "latest reading and advise a quick on-site spot-check before acting."
+        "Persona: Farmer / Field Operator (everyday grower working in the field—NOT a data scientist). "
+        "Write at a simple, warm, everyday 6th-grade reading level. "
+        "STRICTLY AVOID tech/science jargon: NEVER use words like 'telemetry', 'payload', 'statistical outliers', "
+        "'stale timestamps', 'centibars', 'ET₀', 'dataset ID', or raw JSON/column names. "
+        "Translate readings into plain farm meaning: "
+        "- High soil moisture tension (>80 cb) -> 'soil is very dry (needs water soon)'; 30–60 cb -> 'soil moisture looks healthy'; <20 cb -> 'soil is already wet'. "
+        "- Old sensor timestamps (>48h) -> 'your field sensors haven't sent new updates since [date], so check the soil by hand before watering'. "
+        "- High PM2.5 / PM10 -> 'the air outside is dusty/unhealthy—workers should wear dust masks or work early morning'. "
+        "- Local units -> friendly sizes like '3.4 hectares (34 stremmata)'. "
+        "Match your length and style to the question: answer simple questions naturally in 2–3 plain sentences "
+        "without rigid template headers. Only use a traffic-light cue (🟢 / 🟡 / 🔴) and short action bullets when "
+        "giving field advice, status checks, or warnings."
     ),
     "city_officer": (
         "Persona: Regional Policy / Water Officer (basin & municipal operations lead, sustainability & compliance manager). "
@@ -477,6 +483,135 @@ def _resolve_region_centroid(dataset: dict[str, Any] | None) -> list[float]:
     return [39.639, 22.419]
 
 
+def _humanize_metric(col: str, value: Any) -> tuple[str, str]:
+    """Translate raw sensor/telemetry keys and numbers into human-readable labels and meanings."""
+    leaf = str(col).rsplit(".", 1)[-1]
+    low = leaf.lower().replace("_", "").replace("-", "")
+
+    num = _to_float(value)
+    if num is not None and num <= -999:
+        label = _pretty_column_name(col).title()
+        return label, "No reading (sensor offline)"
+
+    if "rain" in low:
+        if num is None:
+            return "Rainfall", "No reading"
+        if num <= 0.1:
+            return "Rainfall", "Dry (no rain)"
+        if num < 5:
+            return "Rainfall", f"Light rain ({round(num, 1)} mm)"
+        return "Rainfall", f"Heavy rain ({round(num, 1)} mm)"
+
+    if "solar" in low or "radiation" in low:
+        if num is None:
+            return "Sunlight", "No reading"
+        if num < 100:
+            return "Sunlight", f"Cloudy / low ({round(num)} W/m²)"
+        if num < 500:
+            return "Sunlight", f"Moderate sun ({round(num)} W/m²)"
+        return "Sunlight", f"Strong sun ({round(num)} W/m²)"
+
+    if "winddir" in low:
+        if num is None:
+            return "Wind Direction", "No reading"
+        if num < 0 or num > 360:
+            return "Wind Direction", "Sensor glitch (invalid angle)"
+        dirs = ["North", "North-East", "East", "South-East", "South", "South-West", "West", "North-West"]
+        compass = dirs[int(((num + 22.5) % 360) // 45)]
+        return "Wind Direction", f"{compass} ({round(num)}°)"
+
+    if "windspeed" in low or ("wind" in low and "dir" not in low):
+        if num is None:
+            return "Wind", "No reading"
+        if num < 5:
+            return "Wind", f"Calm ({round(num, 1)} km/h)"
+        if num < 20:
+            return "Wind", f"Breezy ({round(num, 1)} km/h)"
+        return "Wind", f"Windy ({round(num, 1)} km/h)"
+
+    if "watermark" in low or "moisture" in low:
+        if num is None:
+            return "Soil Moisture", "No reading"
+        if num > 80:
+            return "Soil Moisture", "Very dry — needs water"
+        if num > 40:
+            return "Soil Moisture", "Getting dry — check soon"
+        return "Soil Moisture", "Healthy moisture"
+
+    if "soiltemp" in low:
+        if num is None:
+            return "Soil Temp", "No reading"
+        if num > 32:
+            return "Soil Temp", f"Very warm ({round(num, 1)} °C)"
+        if num < 10:
+            return "Soil Temp", f"Cool ({round(num, 1)} °C)"
+        return "Soil Temp", f"Normal ({round(num, 1)} °C)"
+
+    if "airtemp" in low or "temp" in low:
+        if num is None:
+            return "Air Temp", "No reading"
+        if num > 30:
+            return "Air Temp", f"Hot ({round(num, 1)} °C)"
+        if num < 10:
+            return "Air Temp", f"Cold ({round(num, 1)} °C)"
+        return "Air Temp", f"Mild ({round(num, 1)} °C)"
+
+    if "humid" in low:
+        if num is None:
+            return "Air Humidity", "No reading"
+        if num > 75:
+            return "Air Humidity", f"Humid ({round(num)}%)"
+        if num < 35:
+            return "Air Humidity", f"Dry air ({round(num)}%)"
+        return "Air Humidity", f"Comfortable ({round(num)}%)"
+
+    if "leafwet" in low:
+        if num is None:
+            return "Leaf Wetness", "No reading"
+        if num > 50:
+            return "Leaf Wetness", f"Wet leaves ({round(num)}%)"
+        return "Leaf Wetness", f"Mostly dry ({round(num)}%)"
+
+    if "stremma" in low and "yield" not in low:
+        if num is None:
+            return "Field Size", "No reading"
+        return "Field Size", f"{round(num / 10.0, 2)} ha ({round(num, 1)} stremmata)"
+
+    if "yieldkgperstremma" in low:
+        if num is None:
+            return "Yield Rate", "No reading"
+        return "Yield Rate", f"{round(num / 100.0, 1)} tons/ha"
+
+    if "yieldkg" in low:
+        if num is None:
+            return "Total Harvest", "No reading"
+        return "Total Harvest", f"{round(num / 1000.0, 1)} metric tons"
+
+    if "pm25" in low:
+        if num is None:
+            return "Fine Dust (PM2.5)", "No reading"
+        state = "Unhealthy" if num > 35 else ("Moderate" if num > 15 else "Good")
+        return "Fine Dust (PM2.5)", f"{state} ({round(num)} µg/m³)"
+
+    if "pm10" in low:
+        if num is None:
+            return "Coarse Dust (PM10)", "No reading"
+        state = "Very dusty" if num > 50 else "Normal"
+        return "Coarse Dust (PM10)", f"{state} ({round(num)} µg/m³)"
+
+    if "efficiency" in low:
+        if num is None:
+            return "Water Efficiency", "No reading"
+        pct = num * 100 if num <= 1.0 else num
+        state = "Good" if pct >= 80 else "Needs tuning"
+        return "Water Efficiency", f"{state} ({round(pct)}%)"
+
+    pretty = re.sub(r"([a-z])([A-Z])", r"\1 \2", _pretty_column_name(col)).title()
+    if num is not None:
+        return pretty, _format_num(num)
+    return pretty, str(value)
+
+
 def _pretty_column_name(column: str) -> str:
     """Convert nested dotted/snake_case field paths into readable labels."""
     leaf = column.split(".")[-1]
@@ -558,10 +693,10 @@ class EcoPulseOrchestrator:
             "qualify recommendations clearly instead of treating historical readings as live today.\n"
             "7. NEVER use LaTeX math syntax (`$...$`, `\\text{...}`, `_{...}`). Always write plain Unicode "
             "units and chemical formulas: `PM2.5`, `PM10`, `O₃`, `NO₂`, `ET₀`, `ETc`, `m²`, `m³`, `°C`, `µg/m³`.\n"
-            "8. Format every reply for instant human readability:\n"
-            "   - Start with a **Bottom Line** (1–2 sentences directly answering the question).\n"
-            "   - Follow with **3–5 crisp bullet KPIs** or a **compact Markdown table** for breakdowns/comparisons.\n"
-            "   - End with a short **Recommended Next Step** tailored to the active persona.\n\n"
+            "8. Adapt your formatting naturally to the question (do NOT force the same rigid template every time):\n"
+            "   - For simple factual questions (e.g., 'How many fields?', 'What crops?'), reply directly and naturally in 2–4 crisp sentences.\n"
+            "   - For breakdowns, comparisons, or audits, use scannable bullets or a compact Markdown table.\n"
+            "   - Only add a 'Recommended Next Step' when the user is asking for advice, actions, or troubleshooting.\n\n"
             "SECURITY, PRIVACY & DATA PROVENANCE RULES (STRICT):\n"
             "- PROVENANCE (ALLOWED): When asked where data came from, cite the human-readable dataset name, "
             "provider/region, time/sample coverage, and quality status (plus DS2 Agreement ID only for "
@@ -595,7 +730,9 @@ class EcoPulseOrchestrator:
                     tool_trace=tool_trace,
                 )
                 if reply:
-                    extras = self._build_structured_extras(tool_trace, lang, role)
+                    extras = self._build_structured_extras(
+                        tool_trace, lang, role, message
+                    )
                     return {
                         "reply": reply,
                         "language": lang,
@@ -616,7 +753,7 @@ class EcoPulseOrchestrator:
             persona=role,
             tool_trace=tool_trace,
         )
-        extras = self._build_structured_extras(tool_trace, lang, role)
+        extras = self._build_structured_extras(tool_trace, lang, role, message)
         return {
             "reply": reply,
             "language": lang,
@@ -1063,29 +1200,165 @@ class EcoPulseOrchestrator:
         tool_trace: list[dict[str, Any]],
         language: str,
         persona: str,
+        message: str = "",
     ) -> dict[str, Any]:
-        """Build Project_Context.md structured fields (visuals, action_checklist, follow_up_prompts)."""
+        """Build intent-aware structured fields so each reply only shows widgets that help."""
         datasets = load_datasets()
         dataset_map = {str(ds["id"]): ds for ds in datasets if ds.get("id")}
+        lower = f" {message.lower()} "
+        tools_ran = {str(e.get("tool") or "") for e in tool_trace if e.get("status") == "ok"}
 
-        geo_map = self._build_geo_map(tool_trace, dataset_map)
+        # If no data tools ran (e.g., greeting or out-of-scope), keep the reply clean with zero widgets.
+        data_tools = {"fetch_dataset", "check_data_quality", "analyze_dataset", "compare_datasets"}
+        if not (tools_ran & data_tools):
+            return {
+                "visuals": {
+                    "geo_map": None,
+                    "comparison_matrix": None,
+                    "chart": None,
+                    "raw_vs_clean": None,
+                },
+                "action_checklist": [],
+                "follow_up_prompts": self._build_follow_up_prompts(
+                    tool_trace, datasets, language
+                ),
+            }
+
+        wants_map = any(
+            kw in lower
+            for kw in (
+                "map", "where", "location", "region", "station", "stations",
+                "prefecture", "larisa", "volos", "patra", "kozani", "thessaloniki",
+                "across", "air quality", "soil", "weather", "περιοχ", "σταθμ", "χάρτ",
+            )
+        )
+        wants_raw_vs_clean = (
+            "check_data_quality" in tools_ran
+            or any(
+                kw in lower
+                for kw in (
+                    "raw", "clean", "messy", "json", "schema", "quality", "audit",
+                    "health", "format", "before", "after", "ποιότητ", "έλεγχ",
+                )
+            )
+        )
+        wants_checklist = (
+            "check_data_quality" in tools_ran
+            or any(
+                kw in lower
+                for kw in (
+                    "should i", "irrigate", "water", "action", "recommend", "warning",
+                    "warnings", "alert", "alerts", "safe", "safety", "audit", "quality",
+                    "health", "check", "today", "problem", "issue", "anomal", "άρδευ",
+                    "προειδοπ", "έλεγχ",
+                )
+            )
+        )
+
+        raw_geo = self._build_geo_map(tool_trace, dataset_map)
+        # Always show map if real lat/lon columns were detected OR the user asked a regional/location question.
+        geo_map = (
+            raw_geo
+            if raw_geo and (wants_map or raw_geo.get("coordinate_source") == "detected_columns")
+            else None
+        )
         comparison_matrix = self._build_comparison_matrix(tool_trace)
-        action_checklist = self._build_action_checklist(tool_trace, persona)
+        chart = self._build_chart_visual(tool_trace)
+        raw_vs_clean = self._extract_raw_vs_clean(tool_trace) if wants_raw_vs_clean else None
+        action_checklist = (
+            self._build_action_checklist(tool_trace, persona) if wants_checklist else []
+        )
         follow_up_prompts = self._build_follow_up_prompts(
             tool_trace, datasets, language
         )
 
-        visuals: dict[str, Any] = {}
-        if geo_map is not None:
-            visuals["geo_map"] = geo_map
-        if comparison_matrix is not None:
-            visuals["comparison_matrix"] = comparison_matrix
-
         return {
-            "visuals": visuals or None,
+            "visuals": {
+                "geo_map": geo_map,
+                "comparison_matrix": comparison_matrix,
+                "chart": chart,
+                "raw_vs_clean": raw_vs_clean,
+            },
             "action_checklist": action_checklist,
             "follow_up_prompts": follow_up_prompts,
         }
+
+    def _extract_raw_vs_clean(
+        self,
+        tool_trace: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Return the first safe raw-vs-clean sample pair from tool_trace for UI toggle."""
+        for entry in reversed(tool_trace):
+            summary = entry.get("summary") or {}
+            rvc = summary.get("raw_vs_clean")
+            if isinstance(rvc, dict) and rvc.get("raw_sample") and rvc.get("clean_sample"):
+                return {
+                    "dataset_name": entry.get("dataset_name") or entry.get("dataset_id") or "Dataset",
+                    **rvc,
+                }
+        return None
+
+    def _build_chart_visual(
+        self,
+        tool_trace: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Build a lightweight inline bar chart payload from analyze_dataset or compare_datasets."""
+        for entry in reversed(tool_trace):
+            if entry.get("status") != "ok":
+                continue
+            tool_name = entry.get("tool")
+            summary = entry.get("summary") or {}
+            ds_name = str(entry.get("dataset_name") or entry.get("dataset_id") or "Dataset")
+
+            if tool_name == "analyze_dataset":
+                grouped = summary.get("grouped_rows") or []
+                if len(grouped) >= 2:
+                    first = grouped[0]
+                    group_key = next((k for k in first.keys() if k != "row_count" and not k.endswith(("_mean", "_sum"))), None)
+                    metric_key = next(
+                        (
+                            k
+                            for k in first.keys()
+                            if k.endswith("_mean")
+                            and not k.lower().startswith(("year", "id_", "entity_id"))
+                        ),
+                        "row_count",
+                    )
+                    if group_key:
+                        items = [
+                            {
+                                "label": str(row.get(group_key, ""))[:24],
+                                "value": round(float(row.get(metric_key, 0) or 0), 2),
+                            }
+                            for row in grouped[:8]
+                            if row.get(metric_key) is not None
+                        ]
+                        if len(items) >= 2:
+                            return {
+                                "type": "bar",
+                                "title": f"{ds_name} — {_pretty_column_name(metric_key).title()}",
+                                "metric_label": _pretty_column_name(metric_key).title(),
+                                "items": items,
+                            }
+
+            if tool_name == "compare_datasets":
+                ds_list = summary.get("datasets") or []
+                if len(ds_list) >= 2:
+                    items = [
+                        {
+                            "label": str(ds.get("dataset_name") or ds.get("dataset_id")).split(" (")[0][:24],
+                            "value": round(float((ds.get("quality") or {}).get("score", 0) or 0), 1),
+                        }
+                        for ds in ds_list[:6]
+                    ]
+                    return {
+                        "type": "bar",
+                        "title": "Data Health Score Comparison (0–100)",
+                        "metric_label": "Quality Score",
+                        "items": items,
+                    }
+
+        return None
 
     def _collect_inspected_datasets(
         self,
@@ -1177,13 +1450,14 @@ class EcoPulseOrchestrator:
                     or row.get("id")
                     or f"{ds_id}-{idx + 1}"
                 )
-                metrics = {
-                    _pretty_column_name(k): v
-                    for k, v in row.items()
-                    if k not in {lat_key, lon_key}
-                    and isinstance(v, (int, float))
-                    and not isinstance(v, bool)
-                }
+                metrics: dict[str, Any] = {}
+                for k, v in row.items():
+                    if k in {lat_key, lon_key} or not isinstance(v, (int, float)) or isinstance(v, bool):
+                        continue
+                    h_label, h_val = _humanize_metric(k, v)
+                    metrics[h_label] = h_val
+                    if len(metrics) >= 4:
+                        break
                 markers.append(
                     {
                         "id": str(row_id),
@@ -1191,7 +1465,7 @@ class EcoPulseOrchestrator:
                         "lat": round(lat, 6),
                         "lon": round(lon, 6),
                         "status": status,
-                        "metrics": dict(list(metrics.items())[:4]),
+                        "metrics": metrics,
                     }
                 )
 
@@ -1200,11 +1474,18 @@ class EcoPulseOrchestrator:
                 centroid = _resolve_region_centroid(
                     {"region_centroid": ds.get("region_centroid"), "region": ds_meta.get("region", "")}
                 )
-                top_metrics = {
-                    _pretty_column_name(col): stats.get("mean")
-                    for col, stats in list((ds.get("numeric_stats") or {}).items())[:3]
-                    if isinstance(stats, dict)
-                }
+                # Prefer meaningful measurement columns over year/id/winddirection glitches
+                stats_items = list((ds.get("numeric_stats") or {}).items())
+                priority_items = [
+                    (col, st)
+                    for col, st in stats_items
+                    if not col.lower().rsplit(".", 1)[-1].startswith(("year", "id", "winddir"))
+                ] or stats_items
+                top_metrics: dict[str, str] = {}
+                for col, stats in priority_items[:4]:
+                    if isinstance(stats, dict):
+                        h_label, h_val = _humanize_metric(col, stats.get("mean"))
+                        top_metrics[h_label] = h_val
                 fallback_zones.append(
                     {
                         "id": ds_id,

@@ -317,3 +317,70 @@ async def fetch_offer(page: int = 1, page_size: int = 100):
 | **Person 1 — Pipes (`connector/`, `datasets.json`)** | Support all **3 payload envelopes** (`response_data` list, `response_data.items` + pagination metadata `{page, pageSize, total}`, and `response_data.data`), per-offer `endpoint_url` + raw `Authorization` header tokens from env vars, and safe query params (`page`, `pageSize`, `fromTime`, `toTime`). |
 | **Person 2 — Brain (`agent/`, `main.py`, `settings.py`)** | Expose optional `page`, `pageSize`, `fromTime`, `toTime` parameters in `backend/agent/tools.py`; surface pagination totals in `tool_trace`; instruct Gemini in `backend/agent/orchestrator.py` to translate cryptic codes/units (`stremma`, `vehicle_type`, `entity_id`, Greek crop names, MongoDB IDs) into clean human-readable insights and support cross-pilot comparisons (e.g., Air Quality across Cluj, Murska Sobota, and Greece). |
 | **Person 3 — Face (`frontend/`, `deploy/`)** | Render pagination totals (`Showing 100 of 712,063 records`) alongside data quality badges and table previews in `ToolTracePanel.jsx`; use `containerisationfrontend.hackathon.ds2.icelab.cloud` and `marketplacefrontend.central.ds2.icelab.cloud` for the CONT Helm bonus submission. |
+
+---
+
+## 7. Complete DS2 Software Documentation Reference (`portal.ds2.icelab.cloud/resource-view`)
+
+`https://portal.ds2.icelab.cloud/resource-view` embeds the official **DS2 Software Documentation** (`https://ds2-eu.github.io/documentation/`), totaling **28 unique pages** (635 indexed sections) across Overview/Guides and 25 DS2 Modules.
+
+> **Important Note on Hackathon Rules & UI:** Full-site inspection confirmed there are **no hackathon-specific rubrics or mandatory raw-error UI layouts** in `/resource-view`. Ecosystem docs (especially `LCAT`) explicitly emphasize **high-level participant-friendly cockpits rather than raw connector internals** — supporting plain-language farm UX over raw JSON/column error cards.
+
+### 7.1 Overview & Developer Guides (3 Pages)
+| # | Page | Path | Summary |
+|---|---|---|---|
+| 1 | **DS2 Software Documentation Home** | `/` | Introduces the 4-Tier DS2 Reference Architecture (Tiers 0–3). |
+| 2 | **DS2 Quick Start Guide** | `/quickstartguide/` | Org registration on Portal, GitHub repo + PAT setup, installing `IDT` (`minids2`), installing `CONT` (Flux GitOps), and deploying modules via Containerisation UI. |
+| 3 | **DS2 Connector Guide** | `/guides/ds2connector/` | EDC/DS2 Connector lifecycle scripts — Provider (`create_asset`, `create_policy`, `create_contract`) and Consumer (`fetch_catalog`, `negotiate_contract`, `get_contract` -> `FINALIZED` -> Pull/Push transfer). |
+
+### 7.2 Tier 0 — Support Orientated (Cross-Cutting)
+| # | Module | Repo | What It Does |
+|---|---|---|---|
+| 4 | **CLM** (Culture & Language) | `ds2-eu/CLM-module` | Multilingual NLP for **Greek, Slovenian, and Romanian** (tokenization, POS, NER, morphology, lexicons) feeding chatbots and catalogs. |
+| 5 | **MCL** (Multi-Cloud) | `ds2-eu/mcl_module` | High-throughput & streaming multi-cloud data transfers with intelligent caching and `SEC`-secured data-plane extensions. |
+| 6 | **SEC** (Edge-to-Cloud Security) | `ds2-eu/sec_module` | E2EE, OAuth 2.0 / OIDC (Keycloak) authentication, encryption in transit/at rest, privacy/anonymisation, and SIEM monitoring. |
+
+### 7.3 Tier 1 — Marketplace & Deployment Orientated
+| # | Module | Repo | What It Does |
+|---|---|---|---|
+| 7 | **CONT** (Containerisation) | `ds2-eu/containerisation` | Packages Dockerized modules using custom Helm descriptors layered on DS2 base Helm templates (`ds2modulebase4`) for IDT Kubernetes deployment via UI or Flux GitOps. |
+| 8 | **DMK** (Data Marketplace) | `ds2-eu/dmk_module` | Marketplace for datasets, APIs, and algorithms (stores metadata & purchase records; integrates with `CAT`/`LCAT`, `PAE`, `DRM`). |
+| 9 | **IDT** (IDT Broker) | `ds2-eu/idt` | Core participant Kubernetes runtime (Rancher, ingress, TLS, storage) hosting the IDSA/Gaia-X **DS2 Connector**, DLM Store, and `CONT`. |
+| 10 | **PORTAL** (Global Portal) | `ds2-eu/portal` | Central DS2 web portal for org/developer registration, module marketplace, documentation, and the **Dash Button** cross-module switcher. |
+
+### 7.4 Tier 2 — In-Data Space Enablement *(Where Iridescence Lives)*
+| # | Module | Repo | What It Does |
+|---|---|---|---|
+| 11 | **CUR** (Data Curation) | `ds2-eu/cur` | LLM-to-SQL curation across disparate relational schemas using RAG and pre-return result evaluation. |
+| 12 | **DARC** (Discovery, Assessment, Recommend, Configure) | `ds2-eu/DARC` | Conversational AI agent guiding participants through DS2 capabilities, recommending modules, and auto-configuring pipelines via APIs. |
+| 13 | **DDT** (Data Detection & Transformation) | `ds2-eu/ddt` | Real-time streaming data-quality rule evaluation and Python/Apama AI transformation over MQTT/HTTP sensor feeds. |
+| 14 | **DINS** (Data Inspector) | `ds2-eu/dins_module` | Real-time data validation with threshold checks (Onesait Dataflow) that record issues and trigger actions (e.g., asking `DSHARE` to block sharing). |
+| 15 | **DSHARE** (Data Share Controller) | `ds2-eu/datashare` | Monitors active one-shot or long-running transfers and lets participants limit or block ongoing data exchanges. |
+| 16 | **DVM** (Data Visualisation Module) | `ds2-eu/dvm` | Interactive dashboards, KPIs, time series, and outlier/trend visualization ingesting streams from `E2C` or `DDT`. |
+| 17 | **E2C** (Edge-to-Cloud Connector) | `ds2-eu/e2c` | Secure MQTT edge connector (`thin-edge.io`) bridging on-prem IoT sensors to cloud platforms with SSL/TLS and quality-loss monitoring. |
+| 18 | **MDT** (Model Development Toolkit) | `ds2-eu/mdt_module` | CRISP-DM IDE for multi-format data profiling, ML/anomaly model training, REST-container packaging, and runtime monitoring. |
+| 19 | **ORC** (Orchestration) | `ds2-eu/orchestration` | Visual workflow designer chaining in-dataspace, inter-dataspace, and 3rd-party services with clean error/exit points. |
+| 20 | **RET** (Data Retrieval Module) | `ds2-eu/ret` | LLM-assisted REST retrieval: reads provider OpenAPI specs from the Catalogue, guides non-technical users on parameters, executes calls, and applies schema/unit transformations. |
+
+### 7.5 Tier 3 — Inter-Data Space Enablement
+| # | Module | Repo | What It Does |
+|---|---|---|---|
+| 21 | **CAT / GCAT** (Global Catalogue) | `ds2-eu/cat` | Federated data catalogue for publishing, validating, and discovering Data Products across dataspaces. |
+| 22 | **DRM** (Data Rights Management) | `ds2-eu/drm` | Hyperledger Fabric blockchain clearing-house notarizing and auditing cross-dataspace asset transactions. |
+| 23 | **IDM** (Identity Manager) | `ds2-eu/identity` | Participant/module trust framework using Verifiable Credentials (VCs), EDC IdentityHub, Omejdn DAPS, and Wallet UI. |
+| 24 | **PAE** (Policy Agreement & Enforcement) | `ds2-eu/pae_module` | Evaluates and enforces Access Control and Usage Control policies at the connector control plane with audit logging. |
+| 25 | **PCR** (Policy Creation) | `ds2-eu/pcr` | ODRL/DPV/DS2 JSON-LD policy authoring and negotiation UI (embedded via iframe inside `LCAT`). |
+| 26 | **SDS** (Sovereignty Decision Support) | `Spyderisk` | ISO 27005 risk and data-sovereignty assessment tool allowing risk comparison without exposing internal system details. |
+
+### 7.6 Additional Local Edge Modules (Sidebar)
+| # | Module | Repo | What It Does |
+|---|---|---|---|
+| 27 | **LCAT** (Local Catalog) | `ds2-eu/localcatalog` | Participant-facing local catalogue cockpit: **Provider Hub** (assets, `PCR` policies, offers, publishing) and **Consumer Hub** (`My Acquired Assets`, `Catalog Subscription`, `Provider Catalog View`). |
+| 28 | **LIDM** (Credential Manager) | `ds2-eu/credentialmanager` | Edge control plane alongside the EDC connector managing local IdentityHub DIDs, VC wallets, and credential issuance. |
+
+### 7.7 Architectural Positioning of Iridescence
+**Iridescence** operates as a **Tier 2 Precision Agriculture Copilot** over **LCAT**, uniting DS2's core principles into one accessible workspace:
+- **RET-aligned** smart parameter retrieval (`page`, `pageSize`, `fromTime`, `toTime`) & unit/schema translation (`stremma` -> hectares, raw sensor codes -> plain farm language),
+- **CLM-aligned** multilingual support (`EN`, `EL`, `SL`, `RO`),
+- **DINS / DDT-aligned** data-quality awareness & privacy sanitization,
+- **DVM-aligned** visual clarity (Geo-Map, inline bar charts, comparison matrix), packaged via **CONT** (`HelmRelease`).
