@@ -483,6 +483,135 @@ def _resolve_region_centroid(dataset: dict[str, Any] | None) -> list[float]:
     return [39.639, 22.419]
 
 
+def _humanize_metric(col: str, value: Any) -> tuple[str, str]:
+    """Translate raw sensor/telemetry keys and numbers into human-readable labels and meanings."""
+    leaf = str(col).rsplit(".", 1)[-1]
+    low = leaf.lower().replace("_", "").replace("-", "")
+
+    num = _to_float(value)
+    if num is not None and num <= -999:
+        label = _pretty_column_name(col).title()
+        return label, "No reading (sensor offline)"
+
+    if "rain" in low:
+        if num is None:
+            return "Rainfall", "No reading"
+        if num <= 0.1:
+            return "Rainfall", "Dry (no rain)"
+        if num < 5:
+            return "Rainfall", f"Light rain ({round(num, 1)} mm)"
+        return "Rainfall", f"Heavy rain ({round(num, 1)} mm)"
+
+    if "solar" in low or "radiation" in low:
+        if num is None:
+            return "Sunlight", "No reading"
+        if num < 100:
+            return "Sunlight", f"Cloudy / low ({round(num)} W/m²)"
+        if num < 500:
+            return "Sunlight", f"Moderate sun ({round(num)} W/m²)"
+        return "Sunlight", f"Strong sun ({round(num)} W/m²)"
+
+    if "winddir" in low:
+        if num is None:
+            return "Wind Direction", "No reading"
+        if num < 0 or num > 360:
+            return "Wind Direction", "Sensor glitch (invalid angle)"
+        dirs = ["North", "North-East", "East", "South-East", "South", "South-West", "West", "North-West"]
+        compass = dirs[int(((num + 22.5) % 360) // 45)]
+        return "Wind Direction", f"{compass} ({round(num)}°)"
+
+    if "windspeed" in low or ("wind" in low and "dir" not in low):
+        if num is None:
+            return "Wind", "No reading"
+        if num < 5:
+            return "Wind", f"Calm ({round(num, 1)} km/h)"
+        if num < 20:
+            return "Wind", f"Breezy ({round(num, 1)} km/h)"
+        return "Wind", f"Windy ({round(num, 1)} km/h)"
+
+    if "watermark" in low or "moisture" in low:
+        if num is None:
+            return "Soil Moisture", "No reading"
+        if num > 80:
+            return "Soil Moisture", "Very dry — needs water"
+        if num > 40:
+            return "Soil Moisture", "Getting dry — check soon"
+        return "Soil Moisture", "Healthy moisture"
+
+    if "soiltemp" in low:
+        if num is None:
+            return "Soil Temp", "No reading"
+        if num > 32:
+            return "Soil Temp", f"Very warm ({round(num, 1)} °C)"
+        if num < 10:
+            return "Soil Temp", f"Cool ({round(num, 1)} °C)"
+        return "Soil Temp", f"Normal ({round(num, 1)} °C)"
+
+    if "airtemp" in low or "temp" in low:
+        if num is None:
+            return "Air Temp", "No reading"
+        if num > 30:
+            return "Air Temp", f"Hot ({round(num, 1)} °C)"
+        if num < 10:
+            return "Air Temp", f"Cold ({round(num, 1)} °C)"
+        return "Air Temp", f"Mild ({round(num, 1)} °C)"
+
+    if "humid" in low:
+        if num is None:
+            return "Air Humidity", "No reading"
+        if num > 75:
+            return "Air Humidity", f"Humid ({round(num)}%)"
+        if num < 35:
+            return "Air Humidity", f"Dry air ({round(num)}%)"
+        return "Air Humidity", f"Comfortable ({round(num)}%)"
+
+    if "leafwet" in low:
+        if num is None:
+            return "Leaf Wetness", "No reading"
+        if num > 50:
+            return "Leaf Wetness", f"Wet leaves ({round(num)}%)"
+        return "Leaf Wetness", f"Mostly dry ({round(num)}%)"
+
+    if "stremma" in low and "yield" not in low:
+        if num is None:
+            return "Field Size", "No reading"
+        return "Field Size", f"{round(num / 10.0, 2)} ha ({round(num, 1)} stremmata)"
+
+    if "yieldkgperstremma" in low:
+        if num is None:
+            return "Yield Rate", "No reading"
+        return "Yield Rate", f"{round(num / 100.0, 1)} tons/ha"
+
+    if "yieldkg" in low:
+        if num is None:
+            return "Total Harvest", "No reading"
+        return "Total Harvest", f"{round(num / 1000.0, 1)} metric tons"
+
+    if "pm25" in low:
+        if num is None:
+            return "Fine Dust (PM2.5)", "No reading"
+        state = "Unhealthy" if num > 35 else ("Moderate" if num > 15 else "Good")
+        return "Fine Dust (PM2.5)", f"{state} ({round(num)} µg/m³)"
+
+    if "pm10" in low:
+        if num is None:
+            return "Coarse Dust (PM10)", "No reading"
+        state = "Very dusty" if num > 50 else "Normal"
+        return "Coarse Dust (PM10)", f"{state} ({round(num)} µg/m³)"
+
+    if "efficiency" in low:
+        if num is None:
+            return "Water Efficiency", "No reading"
+        pct = num * 100 if num <= 1.0 else num
+        state = "Good" if pct >= 80 else "Needs tuning"
+        return "Water Efficiency", f"{state} ({round(pct)}%)"
+
+    pretty = re.sub(r"([a-z])([A-Z])", r"\1 \2", _pretty_column_name(col)).title()
+    if num is not None:
+        return pretty, _format_num(num)
+    return pretty, str(value)
+
+
 def _pretty_column_name(column: str) -> str:
     """Convert nested dotted/snake_case field paths into readable labels."""
     leaf = column.split(".")[-1]
@@ -1321,13 +1450,14 @@ class EcoPulseOrchestrator:
                     or row.get("id")
                     or f"{ds_id}-{idx + 1}"
                 )
-                metrics = {
-                    _pretty_column_name(k): v
-                    for k, v in row.items()
-                    if k not in {lat_key, lon_key}
-                    and isinstance(v, (int, float))
-                    and not isinstance(v, bool)
-                }
+                metrics: dict[str, Any] = {}
+                for k, v in row.items():
+                    if k in {lat_key, lon_key} or not isinstance(v, (int, float)) or isinstance(v, bool):
+                        continue
+                    h_label, h_val = _humanize_metric(k, v)
+                    metrics[h_label] = h_val
+                    if len(metrics) >= 4:
+                        break
                 markers.append(
                     {
                         "id": str(row_id),
@@ -1335,7 +1465,7 @@ class EcoPulseOrchestrator:
                         "lat": round(lat, 6),
                         "lon": round(lon, 6),
                         "status": status,
-                        "metrics": dict(list(metrics.items())[:4]),
+                        "metrics": metrics,
                     }
                 )
 
@@ -1344,11 +1474,18 @@ class EcoPulseOrchestrator:
                 centroid = _resolve_region_centroid(
                     {"region_centroid": ds.get("region_centroid"), "region": ds_meta.get("region", "")}
                 )
-                top_metrics = {
-                    _pretty_column_name(col): stats.get("mean")
-                    for col, stats in list((ds.get("numeric_stats") or {}).items())[:3]
-                    if isinstance(stats, dict)
-                }
+                # Prefer meaningful measurement columns over year/id/winddirection glitches
+                stats_items = list((ds.get("numeric_stats") or {}).items())
+                priority_items = [
+                    (col, st)
+                    for col, st in stats_items
+                    if not col.lower().rsplit(".", 1)[-1].startswith(("year", "id", "winddir"))
+                ] or stats_items
+                top_metrics: dict[str, str] = {}
+                for col, stats in priority_items[:4]:
+                    if isinstance(stats, dict):
+                        h_label, h_val = _humanize_metric(col, stats.get("mean"))
+                        top_metrics[h_label] = h_val
                 fallback_zones.append(
                     {
                         "id": ds_id,

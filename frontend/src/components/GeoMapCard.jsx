@@ -101,13 +101,20 @@ export default function GeoMapCard({
             </div>`
           : '';
 
+      const friendlyStatus =
+        m.status === 'critical'
+          ? 'Needs attention'
+          : m.status === 'warning'
+          ? 'Check first'
+          : 'Healthy';
+
       const popupHtml = `
-        <div style="min-width:170px;padding:2px 4px;">
-          <div style="font-weight:600;font-size:12px;color:#0F1F16;">${escapePopupHtml(
+        <div style="min-width:210px;padding:4px 6px;font-family:Figtree,system-ui,sans-serif;">
+          <div style="font-weight:700;font-size:13.5px;color:#0F1F16;line-height:1.35;">${escapePopupHtml(
             m.label || m.id
           )}</div>
-          <div style="font-size:11px;color:#5B7063;margin-top:2px;">Status: ${escapePopupHtml(
-            m.status || 'good'
+          <div style="font-size:12px;color:#5B7063;margin-top:3px;">${escapePopupHtml(
+            friendlyStatus
           )}</div>
           ${metricsHtml}
         </div>
@@ -143,14 +150,14 @@ export default function GeoMapCard({
 
   return (
     <div className="rounded-xl border border-[#DCE5DE] bg-[#F7FAF7] overflow-hidden">
-      <div className="px-3.5 py-2.5 border-b border-[#DCE5DE] bg-white flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#0F1F16]">
-          <MapPin className="h-3.5 w-3.5 text-[#15803D]" />
+      <div className="px-4 py-2.5 border-b border-[#DCE5DE] bg-white flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-semibold text-[#0F1F16]">
+          <MapPin className="h-4 w-4 text-[#15803D]" />
           <span>{title}</span>
         </div>
-        <div className="flex items-center gap-2 text-[11px] text-[#5B7063]">
+        <div className="flex items-center gap-2 text-xs text-[#5B7063]">
           <span>
-            {isFallback ? 'Region centroid fallback' : `${markers.length} mapped stations`}
+            {isFallback ? 'Regional overview' : `${markers.length} mapped stations`}
           </span>
         </div>
       </div>
@@ -158,26 +165,33 @@ export default function GeoMapCard({
       <div ref={containerRef} className={`w-full ${heightClass} z-0`} />
 
       {showFallbackZones && fallbackZones.length > 0 && (
-        <div className="p-3 border-t border-[#DCE5DE] bg-white grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="p-3.5 border-t border-[#DCE5DE] bg-white grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {fallbackZones.map((zone) => {
             const st = STATUS_STYLE[zone.status] || STATUS_STYLE.good;
+            const statusText =
+              zone.status === 'critical'
+                ? 'Needs attention'
+                : zone.status === 'warning'
+                ? 'Check first'
+                : 'Healthy';
             return (
               <div
                 key={zone.id}
-                className="rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] px-2.5 py-2 text-xs"
+                className="rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] px-3 py-2.5 text-sm"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-[#0F1F16] truncate">{zone.label}</span>
-                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold border ${st.badge}`}>
-                    {zone.status || 'good'}
+                  <span className={`shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${st.badge}`}>
+                    {statusText}
                   </span>
                 </div>
                 {zone.metrics && Object.keys(zone.metrics).length > 0 && (
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono tabular-nums text-[11px] text-[#42584B]">
+                  <div className="mt-2 grid grid-cols-1 gap-1 text-[13px] leading-snug text-[#42584B]">
                     {Object.entries(zone.metrics).map(([k, v]) => (
-                      <span key={k}>
-                        {k}: <strong className="text-[#0F1F16]">{v}</strong>
-                      </span>
+                      <div key={k} className="flex items-baseline justify-between gap-2">
+                        <span className="text-[#5B7063]">{k}</span>
+                        <strong className="text-[#0F1F16] font-semibold text-right">{v}</strong>
+                      </div>
                     ))}
                   </div>
                 )}
