@@ -11,6 +11,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
+import RawVsCleanCard from './RawVsCleanCard.jsx';
 
 function formatCellValue(value) {
   if (value === null || value === undefined) return '—';
@@ -402,16 +403,21 @@ function TraceCard({ trace, index }) {
   );
 }
 
-export default function ToolTracePanel({ toolTrace, onClose }) {
+export default function ToolTracePanel({
+  toolTrace,
+  rawVsClean = null,
+  title = 'Sources & Data Audit',
+  onClose,
+}) {
   const traces = Array.isArray(toolTrace) ? toolTrace : [];
 
   return (
-    <aside className="flex flex-col bg-white rounded-2xl border border-[#DCE5DE] shadow-float overflow-hidden h-full min-h-[420px]">
-      <div className="px-4 py-3 border-b border-[#DCE5DE] bg-[#F7FAF7] flex items-center justify-between gap-2 shrink-0">
+    <aside className="flex flex-col bg-white border-l border-[#E3EAE5] overflow-hidden h-full min-h-[420px]">
+      <div className="px-4 py-3 border-b border-[#E3EAE5] bg-[#F4F7F5]/70 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Cpu className="h-4 w-4 text-[#15803D] shrink-0" />
-          <h2 className="text-sm font-bold text-[#0F1F16] truncate">
-            DS2 Connector Tool Trace
+          <h2 className="text-sm font-semibold text-[#0F1F16] truncate">
+            {title}
           </h2>
           {traces.length > 0 && (
             <span className="font-mono tabular-nums px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8F5EC] text-[#14532D] border border-[#C6E7D0]">
@@ -424,16 +430,18 @@ export default function ToolTracePanel({ toolTrace, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Tool Trace panel"
-            className="h-7 w-7 rounded-lg flex items-center justify-center text-[#42584B] hover:bg-white hover:text-[#0F1F16] border border-transparent hover:border-[#DCE5DE] transition-colors shrink-0"
+            aria-label="Close audit panel"
+            className="h-7 w-7 rounded-full flex items-center justify-center text-[#42584B] hover:bg-white hover:text-[#0F1F16] transition-colors shrink-0"
           >
             <X className="h-4 w-4" />
           </button>
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5 bg-[#F3F6F3]/60">
-        {traces.length === 0 ? (
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5 bg-[#F4F7F5]/35">
+        {rawVsClean && <RawVsCleanCard preview={rawVsClean} />}
+
+        {traces.length === 0 && !rawVsClean ? (
           <div className="h-full flex flex-col items-center justify-center text-center max-w-xs mx-auto py-8">
             <div className="h-11 w-11 rounded-2xl bg-[#E8F5EC] border border-[#C6E7D0] flex items-center justify-center mb-3">
               <Terminal className="h-5 w-5 text-[#15803D]" />
@@ -443,7 +451,7 @@ export default function ToolTracePanel({ toolTrace, onClose }) {
             </h3>
             <p className="text-xs text-[#5B7063] mt-1.5 leading-relaxed">
               DS2 Local Catalog endpoints, latency, data quality scores, and normalized
-              Table/JSON previews will appear here once Iridescence queries an offer.
+              Table/JSON previews will appear here when you inspect a reply.
             </p>
           </div>
         ) : (

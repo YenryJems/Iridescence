@@ -37,9 +37,9 @@ export default function ExportReportMenu({ message, meta }) {
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F7FAF7] hover:bg-[#E8F5EC] text-[#14532D] border border-[#DCE5DE] hover:border-[#C6E7D0] text-[11px] font-semibold transition-colors"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[#5B7063] hover:text-[#14532D] hover:bg-[#F4F7F5] text-xs font-medium transition-colors"
       >
-        <Download className="h-3 w-3" />
+        <Download className="h-3.5 w-3.5" />
         <span>Export</span>
       </button>
 

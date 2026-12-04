@@ -1,22 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 
-export default function BrandLogo({
-  className = 'h-5 w-5',
-  imgClassName = 'h-full w-full object-contain',
-}) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (!imgFailed) {
-    return (
-      <img
-        src="/logo.png"
-        alt="Iridescence"
-        onError={() => setImgFailed(true)}
-        className={imgClassName}
-      />
-    );
-  }
-
+export default function BrandLogo({ className = 'h-5 w-5' }) {
   return (
     <svg
       viewBox="0 0 24 24"

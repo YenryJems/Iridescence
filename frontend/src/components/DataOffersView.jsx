@@ -37,6 +37,7 @@ export default function DataOffersView({
   previewMode = false,
   initialInspectId = null,
   onClearInitialInspect,
+  onClose = null,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDomain, setSelectedDomain] = useState('all');
@@ -140,9 +141,13 @@ export default function DataOffersView({
   };
 
   return (
-    <section className="flex flex-col bg-white rounded-2xl border border-[#DCE5DE] shadow-float overflow-hidden h-full min-h-[500px]">
+    <section
+      className={`flex flex-col bg-white overflow-hidden h-full ${
+        onClose ? '' : 'rounded-2xl border border-[#DCE5DE] shadow-float min-h-[500px]'
+      }`}
+    >
       {/* Filter & Search Toolbar */}
-      <div className="px-4 sm:px-6 py-4 border-b border-[#DCE5DE] bg-[#F7FAF7] space-y-3 shrink-0">
+      <div className="px-4 sm:px-6 py-4 border-b border-[#E3EAE5] bg-[#F4F7F5]/60 space-y-3 shrink-0">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-[#0F1F16]">
@@ -153,16 +158,29 @@ export default function DataOffersView({
             </p>
           </div>
 
-          {selectedIds.length >= 2 && (
-            <button
-              type="button"
-              onClick={handleCompareSelected}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold shadow-float-sm transition-colors shrink-0"
-            >
-              <GitCompareArrows className="h-3.5 w-3.5" />
-              <span>Compare {selectedIds.length} Selected in Iridescence</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {selectedIds.length >= 2 && (
+              <button
+                type="button"
+                onClick={handleCompareSelected}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold shadow-float-sm transition-colors shrink-0"
+              >
+                <GitCompareArrows className="h-3.5 w-3.5" />
+                <span>Compare {selectedIds.length} Selected in Iridescence</span>
+              </button>
+            )}
+
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close data sources"
+                className="h-8 w-8 rounded-full border border-[#E3EAE5] bg-white hover:bg-[#EEF4EF] flex items-center justify-center text-[#42584B] shrink-0 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">

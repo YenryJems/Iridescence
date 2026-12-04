@@ -9,7 +9,7 @@ export const PREVIEW_HEALTH = {
   llm_configured: false,
   dataset_count: 3,
   supported_languages: ['en', 'el', 'sl', 'ro'],
-  supported_personas: ['field_operator', 'analyst', 'city_officer'],
+  supported_personas: ['general', 'field_operator', 'analyst', 'city_officer'],
 };
 
 export const PREVIEW_DATASETS = [
@@ -48,7 +48,7 @@ export const PREVIEW_DATASETS = [
   },
 ];
 
-export function buildPreviewChatResponse({ message, language = 'en', persona = 'field_operator' }) {
+export function buildPreviewChatResponse({ message, language = 'en', persona = 'general' }) {
   const lower = String(message || '').toLowerCase();
   const isCompare = lower.includes('compare') || lower.includes('vs');
 
@@ -122,8 +122,8 @@ export function buildPreviewChatResponse({ message, language = 'en', persona = '
   };
 
   const reply = isCompare
-    ? `**UI Preview (${persona} · ${language.toUpperCase()}):** Comparing **Sample Offer A** and **Sample Offer B**.\n\n- **Sample Offer A** shows a quality score of **82/100** with one flow outlier at \`ST-02\` (148.5 L/min) and one missing moisture reading at \`ST-03\`.\n- **Sample Offer B** is healthy at **94/100** with steady flow averaging \`12.6 L/min\`.`
-    : `**UI Preview (${persona} · ${language.toUpperCase()}):** Summary for **Sample Offer A**.\n\n- **Station ST-02** reports low soil moisture (**18.4%**) paired with an irrigation flow spike (**148.5 L/min**).\n- **Station ST-03** has 1 missing \`soil_moisture_pct\` reading in the latest batch.`;
+    ? `**Sample Preview (${language.toUpperCase()}):** Comparing **Sample Offer A** and **Sample Offer B**.\n\n- **Sample Offer A** has a dry spot at **Station ST-02** and a much higher water flow than normal, plus one missing sensor reading at **Station ST-03**.\n- **Sample Offer B** looks steady with normal water flow across its stations.`
+    : `**Sample Preview (${language.toUpperCase()}):** Latest check for **Sample Offer A**.\n\n- **Station ST-02** shows low soil moisture (**18.4%**) along with a water flow spike (**148.5 L/min**)—worth checking that valve in the field.\n- **Station ST-03** missed its latest soil moisture reading.`;
 
   return {
     reply,

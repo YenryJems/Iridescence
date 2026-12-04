@@ -44,7 +44,7 @@ export async function inspectDataset(
   return parseResponse(response);
 }
 
-export async function sendChat({ message, language = 'en', persona = 'field_operator', history = [] }) {
+export async function sendChat({ message, language = 'en', persona = 'general', history = [] }) {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: JSON_HEADERS,

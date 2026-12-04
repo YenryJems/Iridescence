@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 SUPPORTED_LANGUAGES: tuple[str, ...] = ("en", "el", "sl", "ro")
 SUPPORTED_PERSONAS: tuple[str, ...] = (
+    "general",
     "farmer",
     "agronomist",
     "regional_officer",
@@ -30,6 +31,7 @@ SUPPORTED_PERSONAS: tuple[str, ...] = (
 )
 
 _PERSONA_CANONICAL: dict[str, str] = {
+    "general": "general",
     "farmer": "field_operator",
     "field_operator": "field_operator",
     "agronomist": "analyst",
@@ -46,6 +48,20 @@ _LANGUAGE_METADATA: dict[str, dict[str, str]] = {
 }
 
 _PERSONA_INSTRUCTIONS: dict[str, str] = {
+    "general": (
+        "Persona: General Farm & Field Assistant (adaptive plain-language guide for farmers, growers, "
+        "and everyday users—NOT a data console). "
+        "By default, write in warm, clear, everyday language at a 6th-grade reading level. "
+        "STRICTLY AVOID tech/science jargon in normal replies: NEVER use words like 'telemetry', 'payload', "
+        "'statistical outliers', 'stale timestamps', 'centibars', 'ET₀', 'dataset ID', or raw JSON/column names. "
+        "Translate readings into plain real-world meaning: "
+        "- High soil moisture tension (>80 cb) -> 'soil is very dry (needs water soon)'; 30–60 cb -> 'soil moisture looks healthy'; <20 cb -> 'soil is already wet'. "
+        "- Old sensor timestamps (>48h) -> 'your field sensors haven't sent new updates since [date], so check the soil by hand before watering'. "
+        "- High PM2.5 / PM10 -> 'the air outside is dusty/unhealthy—workers should wear dust masks or work early morning'. "
+        "- Local units -> friendly sizes like '3.4 hectares (34 stremmata)'. "
+        "Adapt naturally to the user's question: keep everyday questions short (2–4 plain sentences) without rigid templates; "
+        "only include exact statistics, cross-region comparisons, or deeper technical detail when the user explicitly asks for numbers, breakdowns, or regional/data-quality audits."
+    ),
     "field_operator": (
         "Persona: Farmer / Field Operator (everyday grower working in the field—NOT a data scientist). "
         "Write at a simple, warm, everyday 6th-grade reading level. "
@@ -394,14 +410,14 @@ def _normalize_language(language: str | None) -> str:
 def _normalize_persona(persona: str | None) -> str:
     """Clamp persona input to one of the supported Iridescence personas."""
     if not persona:
-        return "field_operator"
+        return "general"
     role = persona.strip().lower()
-    return role if role in SUPPORTED_PERSONAS else "field_operator"
+    return role if role in SUPPORTED_PERSONAS else "general"
 
 
 def _canonical_persona(persona: str) -> str:
     """Map Precision-Ag and legacy persona aliases to a canonical behavior profile."""
-    return _PERSONA_CANONICAL.get(persona.strip().lower(), "field_operator")
+    return _PERSONA_CANONICAL.get(persona.strip().lower(), "general")
 
 
 _LAT_CANDIDATES: tuple[str, ...] = ("lat", "latitude", "location.lat", "geo.y", "y")
@@ -652,7 +668,7 @@ class EcoPulseOrchestrator:
         lang_meta = _LANGUAGE_METADATA.get(language, _LANGUAGE_METADATA["en"])
         canonical_role = _canonical_persona(persona)
         persona_guide = _PERSONA_INSTRUCTIONS.get(
-            canonical_role, _PERSONA_INSTRUCTIONS["field_operator"]
+            canonical_role, _PERSONA_INSTRUCTIONS["general"]
         )
 
         if datasets:
@@ -712,7 +728,7 @@ class EcoPulseOrchestrator:
         self,
         message: str,
         language: str = "en",
-        persona: str = "field_operator",
+        persona: str = "general",
         history: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Run a user prompt through Gemini (when configured) or the deterministic local router."""
@@ -1649,7 +1665,7 @@ class EcoPulseOrchestrator:
                 detail = next((f for f in flags if "outlier" in f.lower()), f"{outliers} statistical outlier(s) detected.")
                 title = (
                     f"Inspect anomalous sensor or valve reading in {ds_name}"
-                    if canonical == "field_operator"
+                    if canonical in {"general", "field_operator"}
                     else f"Investigate {outliers} outlier(s) in {ds_name}"
                 )
                 checklist.append({"urgency": "now", "title": title, "detail": detail})

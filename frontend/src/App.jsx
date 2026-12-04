@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Globe, Menu, RefreshCw } from 'lucide-react';
 import { fetchDatasets, fetchHealth, inspectDataset, sendChat } from './api.js';
 import FloatingSidebar from './components/FloatingSidebar.jsx';
-import TopControlStrip, { PERSONA_OPTIONS } from './components/TopControlStrip.jsx';
 import FieldOverviewView from './components/FieldOverviewView.jsx';
 import ChatWorkspace from './components/ChatWorkspace.jsx';
 import ToolTracePanel from './components/ToolTracePanel.jsx';
 import DataOffersView from './components/DataOffersView.jsx';
 import { enrichAssistantMessage } from './utils/deriveReplyExtras.js';
+import { getUiStrings, LANGUAGE_OPTIONS } from './utils/i18n.js';
 import {
   PREVIEW_DATASETS,
   PREVIEW_HEALTH,
@@ -42,9 +42,10 @@ export default function App() {
   const [initError, setInitError] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
 
-  const [activeView, setActiveView] = useState('overview');
+  const [activeView, setActiveView] = useState('chat');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
 
   const [inspectedById, setInspectedById] = useState({});
   const [inspectingIds, setInspectingIds] = useState(() => new Set());
@@ -53,7 +54,6 @@ export default function App() {
   const inspectedByIdRef = useRef({});
   inspectedByIdRef.current = inspectedById;
 
-  const [persona, setPersona] = useState('field_operator');
   const [language, setLanguage] = useState('en');
 
   const [sessions, setSessions] = useState(loadStoredSessions);
@@ -62,6 +62,8 @@ export default function App() {
   const [tracePanelOpen, setTracePanelOpen] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState('');
+
+  const t = useMemo(() => getUiStrings(language), [language]);
 
   useEffect(() => {
     try {
@@ -157,6 +159,15 @@ export default function App() {
     scanDatasets(datasets.slice(0, 4), { force: false, usePreview: previewMode });
   }, [datasets, previewMode, scanDatasets]);
 
+  useEffect(() => {
+    if (!sourcesModalOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setSourcesModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sourcesModalOpen]);
+
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeSessionId) || null,
     [sessions, activeSessionId]
@@ -175,13 +186,9 @@ export default function App() {
   const handleSelectSession = useCallback((sessionId) => {
     setActiveSessionId(sessionId);
     setSelectedMessageIndex(null);
+    setTracePanelOpen(false);
     setChatError('');
-    const target = sessions.find((s) => s.id === sessionId);
-    const hasTraces = (target?.messages || []).some(
-      (m) => m.role === 'assistant' && Array.isArray(m.tool_trace) && m.tool_trace.length > 0
-    );
-    setTracePanelOpen(hasTraces);
-  }, [sessions]);
+  }, []);
 
   const handleDeleteSession = useCallback(
     (sessionId) => {
@@ -199,6 +206,7 @@ export default function App() {
     const trimmed = text.trim();
     if (!trimmed || isSending) return;
 
+    setSourcesModalOpen(false);
     setActiveView('chat');
     setChatError('');
 
@@ -243,16 +251,15 @@ export default function App() {
 
     try {
       const data = previewMode
-        ? buildPreviewChatResponse({ message: trimmed, language, persona })
+        ? buildPreviewChatResponse({ message: trimmed, language, persona: 'general' })
         : await sendChat({
             message: trimmed,
             language,
-            persona,
+            persona: 'general',
             history,
           });
 
       const assistantMessage = enrichAssistantMessage(data, datasets);
-      const hasTrace = assistantMessage.tool_trace.length > 0;
 
       setSessions((prev) =>
         prev.map((s) => {
@@ -266,10 +273,6 @@ export default function App() {
           };
         })
       );
-
-      if (hasTrace) {
-        setTracePanelOpen(true);
-      }
     } catch (err) {
       setChatError(err?.message || 'Failed to communicate with /api/chat.');
     } finally {
@@ -277,28 +280,30 @@ export default function App() {
     }
   };
 
-  const activeToolTrace = useMemo(() => {
+  const activeAuditMessage = useMemo(() => {
     if (
       selectedMessageIndex !== null &&
-      currentMessages[selectedMessageIndex] &&
-      Array.isArray(currentMessages[selectedMessageIndex].tool_trace)
+      currentMessages[selectedMessageIndex]?.role === 'assistant'
     ) {
-      return currentMessages[selectedMessageIndex].tool_trace;
+      return currentMessages[selectedMessageIndex];
     }
 
     for (let i = currentMessages.length - 1; i >= 0; i -= 1) {
       if (
         currentMessages[i].role === 'assistant' &&
-        Array.isArray(currentMessages[i].tool_trace)
+        (Array.isArray(currentMessages[i].tool_trace) ||
+          currentMessages[i]?.visuals?.raw_vs_clean)
       ) {
-        return currentMessages[i].tool_trace;
+        return currentMessages[i];
       }
     }
-    return [];
+    return null;
   }, [currentMessages, selectedMessageIndex]);
 
-  const personaLabel =
-    PERSONA_OPTIONS.find((p) => p.value === persona)?.label || persona;
+  const activeToolTrace = Array.isArray(activeAuditMessage?.tool_trace)
+    ? activeAuditMessage.tool_trace
+    : [];
+  const activeRawVsClean = activeAuditMessage?.visuals?.raw_vs_clean || null;
 
   const alertCount = useMemo(() => {
     let count = 0;
@@ -314,22 +319,19 @@ export default function App() {
     return count;
   }, [datasets, inspectedById]);
 
-  const handleInspectOfferFromOverview = useCallback((ds) => {
-    if (!ds?.id) return;
-    setPendingInspectId(ds.id);
-    setActiveView('offers');
-  }, []);
-
   return (
-    <div className="min-h-screen lg:h-screen bg-[#F3F6F3] text-[#0F1F16] p-3 sm:p-4 flex gap-3 sm:gap-4 overflow-hidden">
-      {/* Left Floating Sidebar */}
+    <div className="h-screen flex bg-white text-[#0F1F16] overflow-hidden">
+      {/* Left Flush Sidebar */}
       <FloatingSidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         activeView={activeView}
-        onSelectView={setActiveView}
+        onSelectView={(view) => {
+          setActiveView(view);
+          if (view !== 'chat') setTracePanelOpen(false);
+        }}
         onNewChat={handleNewChat}
         datasetCount={datasets.length}
         alertCount={alertCount}
@@ -339,45 +341,70 @@ export default function App() {
         onSelectSession={handleSelectSession}
         onDeleteSession={handleDeleteSession}
         health={health}
+        previewMode={previewMode}
         onRefresh={loadBootstrap}
+        onOpenSources={() => setSourcesModalOpen(true)}
       />
 
-      {/* Right Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col gap-3 sm:gap-4 h-full min-h-0">
-        <TopControlStrip
-          activeView={activeView}
-          sessionTitle={activeSession?.title || ''}
-          persona={persona}
-          onPersonaChange={setPersona}
-          language={language}
-          onLanguageChange={setLanguage}
-          traceCount={activeToolTrace.length}
-          tracePanelOpen={tracePanelOpen}
-          onToggleTracePanel={() => setTracePanelOpen((prev) => !prev)}
-          onOpenMobileMenu={() => setMobileSidebarOpen(true)}
-          health={health}
-          previewMode={previewMode}
-        />
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col h-full min-h-0 bg-white relative">
+        {/* Minimal Floating Top Strip */}
+        <header className="shrink-0 h-14 px-4 sm:px-6 flex items-center justify-between gap-3 bg-white/85 backdrop-blur-sm z-20">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden h-9 w-9 rounded-full hover:bg-[#F4F7F5] flex items-center justify-center text-[#14532D] transition-colors shrink-0"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+
+            {activeView === 'overview' && (
+              <h1 className="text-base font-semibold tracking-tight text-[#0F1F16] truncate">
+                {t.myFarm}
+              </h1>
+            )}
+          </div>
+
+          {/* Minimal Floating Language Selector */}
+          <label className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F7F5] hover:bg-[#E8F0EB] border border-[#E3EAE5] px-3 py-1.5 text-xs font-medium text-[#0F1F16] transition-colors cursor-pointer">
+            <Globe className="h-3.5 w-3.5 text-[#15803D] shrink-0" />
+            <span className="sr-only">Language</span>
+            <select
+              aria-label="Language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="bg-transparent text-[#0F1F16] font-medium focus:outline-none cursor-pointer pr-1"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </header>
 
         {initError && (
-          <div className="shrink-0 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#78350F] shadow-float-sm">
+          <div className="shrink-0 mx-4 sm:mx-6 mb-2 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#78350F]">
             <span>
-              <strong>No backend connected:</strong> {initError}
+              <strong>Offline:</strong> {initError}
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={enablePreviewMode}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#15803D] hover:bg-[#14532D] text-white font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#15803D] hover:bg-[#14532D] text-white font-semibold transition-colors"
               >
                 <span>Preview UI with Sample Data</span>
               </button>
               <button
                 type="button"
                 onClick={loadBootstrap}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white hover:bg-[#FEF3C7] text-[#78350F] border border-[#FDE68A] font-semibold transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-[#FEF3C7] text-[#78350F] border border-[#FDE68A] font-semibold transition-colors"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw className="h-3 w-3" />
                 <span>Retry</span>
               </button>
             </div>
@@ -385,7 +412,7 @@ export default function App() {
         )}
 
         {/* Workspace Body */}
-        <main className="flex-1 min-h-0 flex gap-3 sm:gap-4">
+        <main className="flex-1 min-h-0 flex">
           {activeView === 'overview' ? (
             <div className="flex-1 min-w-0 h-full min-h-0">
               <FieldOverviewView
@@ -393,29 +420,11 @@ export default function App() {
                 datasetsLoading={datasetsLoading}
                 inspectedById={inspectedById}
                 inspectingIds={inspectingIds}
-                lastScannedAt={lastScannedAt}
                 onRefreshOverview={() =>
                   scanDatasets(datasets.slice(0, 4), { force: true, usePreview: previewMode })
                 }
-                onScanSingleOffer={(ds) =>
-                  scanDatasets([ds], { force: true, usePreview: previewMode })
-                }
                 onSendMessage={(promptText) => handleSendMessage(promptText)}
-                onInspectOffer={handleInspectOfferFromOverview}
-                onOpenOffersView={() => setActiveView('offers')}
-                persona={persona}
                 language={language}
-              />
-            </div>
-          ) : activeView === 'offers' ? (
-            <div className="flex-1 min-w-0 h-full min-h-0">
-              <DataOffersView
-                datasets={datasets}
-                datasetsLoading={datasetsLoading}
-                onRunPromptInChat={(promptText) => handleSendMessage(promptText)}
-                previewMode={previewMode}
-                initialInspectId={pendingInspectId}
-                onClearInitialInspect={() => setPendingInspectId(null)}
               />
             </div>
           ) : (
@@ -423,7 +432,6 @@ export default function App() {
               <div className="flex-1 min-w-0 h-full min-h-0">
                 <ChatWorkspace
                   datasets={datasets}
-                  datasetsLoading={datasetsLoading}
                   messages={currentMessages}
                   isSending={isSending}
                   error={chatError}
@@ -431,8 +439,6 @@ export default function App() {
                   selectedMessageIndex={selectedMessageIndex}
                   onSelectMessage={setSelectedMessageIndex}
                   onOpenTraceForMessage={() => setTracePanelOpen(true)}
-                  onOpenOffersView={() => setActiveView('offers')}
-                  personaLabel={personaLabel}
                   language={language}
                 />
               </div>
@@ -441,22 +447,26 @@ export default function App() {
                 <div className="hidden xl:block w-[420px] shrink-0 h-full min-h-0">
                   <ToolTracePanel
                     toolTrace={activeToolTrace}
+                    rawVsClean={activeRawVsClean}
+                    title={t.sourcesTitle}
                     onClose={() => setTracePanelOpen(false)}
                   />
                 </div>
               )}
 
-              {/* Mobile / Medium Drawer for Tool Trace when toggled open */}
+              {/* Mobile / Medium Slide-Over Audit Drawer */}
               {tracePanelOpen && (
-                <div className="xl:hidden fixed inset-0 z-50 flex justify-end p-3">
+                <div className="xl:hidden fixed inset-0 z-50 flex justify-end">
                   <div
                     className="fixed inset-0 bg-[#0F1F16]/30 backdrop-blur-[1px]"
                     onClick={() => setTracePanelOpen(false)}
                     aria-hidden="true"
                   />
-                  <div className="relative z-10 w-full max-w-md h-full">
+                  <div className="relative z-10 w-full max-w-md h-full bg-white shadow-float">
                     <ToolTracePanel
                       toolTrace={activeToolTrace}
+                      rawVsClean={activeRawVsClean}
+                      title={t.sourcesTitle}
                       onClose={() => setTracePanelOpen(false)}
                     />
                   </div>
@@ -466,6 +476,28 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* On-Demand Data Sources & Inspector Modal */}
+      {sourcesModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F1F16]/35 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="DS2 Data Sources"
+        >
+          <div className="bg-white rounded-3xl border border-[#E3EAE5] shadow-float w-full max-w-5xl h-[86vh] flex flex-col overflow-hidden">
+            <DataOffersView
+              datasets={datasets}
+              datasetsLoading={datasetsLoading}
+              onRunPromptInChat={(promptText) => handleSendMessage(promptText)}
+              previewMode={previewMode}
+              initialInspectId={pendingInspectId}
+              onClearInitialInspect={() => setPendingInspectId(null)}
+              onClose={() => setSourcesModalOpen(false)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
