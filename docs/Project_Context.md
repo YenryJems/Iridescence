@@ -1,6 +1,6 @@
 # Iridescence — Project Context: Precision Agriculture Decision Copilot
 
-> **Status:** Spec finalized via `/grill-me` design interview — ready for team review before implementation.  
+> **Status:** Person 3 UI merged to `main`; Person 2 AI/Backend updates implemented on branch `din` (pending PR merge); Person 1 wiring the 4 target Greek pilot offers (`Greek Crop Yield Data`, `Greek Irrigation Data`, `Greek Soil and Weather Sensor Data`, `Greek Air Quality Data V2`).  
 > **Hackathon Track:** DS2 IDT Hackathon (`ds2-eu/HackathonDS2`) — Adaptable AI Agent Module over DS2 Local Catalog Data Offers.
 
 ---
@@ -145,5 +145,5 @@ The existing `POST /api/chat` contract (`reply`, `language`, `persona`, `mode`, 
 | Role | Owned Files | Planned Changes Once Approved |
 |---|---|---|
 | **Person 1 (Pipes / Data)** | `backend/config/datasets.json`, `backend/connector/client.py`, `backend/connector/normalizer.py`, `backend/fixtures/` | Add `region_centroid`, per-offer `endpoint_url`/`auth_token_env`, pagination/time params, and automatic `lat`/`lon` column detection in `normalizer.py`. |
-| **Person 2 (Brain / AI)** | `backend/agent/tools.py`, `backend/agent/orchestrator.py`, `backend/main.py` | Update personas to Precision-Ag trio; generate structured `visuals` (`geo_map`, `comparison_matrix`), `action_checklist`, and `follow_up_prompts` in both Gemini and `mock_agent` modes. |
+| **Person 2 (Brain / AI)** | `backend/agent/tools.py`, `backend/agent/orchestrator.py`, `backend/main.py` | **Implemented (`din`):** Precision-Ag persona trio (+ legacy aliases), pagination/time params (`page`, `pageSize`, `fromTime`, `toTime`), pagination totals in `tool_trace`, Gemini timeout/fallback resilience, `GET /api/datasets/{id}/inspect`, and structured `visuals` (`geo_map`, `comparison_matrix`), `action_checklist`, and `follow_up_prompts` in both Gemini and `mock_agent` modes. |
 | **Person 3 (Face / UI & Deploy)** | `frontend/package.json`, `frontend/src/components/`, `deploy/iridescence/` | Add `leaflet` + `react-leaflet`; rebrand UI to **Iridescence**; render inline `GeoMapCard`, `ComparisonMatrixCard`, `ActionChecklist`, clickable `FollowUpChips`, and `ExportReportButton` (Markdown/PDF + CSV) inside `ChatPanel.jsx`; package FluxCD `ds2modulebase4` Helm chart (`iridescence` / `iridescencecomponent1`). |

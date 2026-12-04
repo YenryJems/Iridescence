@@ -4,7 +4,7 @@ To eliminate merge conflicts during the DS2 IDT Hackathon, each of the 3 team me
 
 ---
 
-## Person 1 — Pipes / Data Engineer
+## Person 1 — Pipes / Data Engineer `James Henry Godinez`
 **Focus:** DS2 Local Catalog data retrieval, per-offer API credentials, pagination/filtering, dataset registry, and schema-agnostic normalization.
 
 **Owned Paths:**
@@ -20,7 +20,7 @@ To eliminate merge conflicts during the DS2 IDT Hackathon, each of the 3 team me
 
 ---
 
-## Person 2 — Brain / AI & Backend Engineer
+## Person 2 — Brain / AI & Backend Engineer `Jon Vincent Din`
 **Focus:** FastAPI server, Gemini function-calling orchestrator, multilingual/persona prompting, and tool tracing.
 
 **Owned Paths:**
@@ -36,7 +36,7 @@ To eliminate merge conflicts during the DS2 IDT Hackathon, each of the 3 team me
 
 ---
 
-## Person 3 — Face / UI, DevOps & Demo Video
+## Person 3 — Face / UI, DevOps & Demo Video `Zyril Ryle Restauro`
 **Focus:** React dashboard, live Tool Trace panel, FluxCD CONT Helm chart + Marketplace publishing (Bonus), and the 4-minute demo video.
 
 **Owned Paths:**
