@@ -1,0 +1,49 @@
+name: Build CONT Docker Image (.tar)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "Dockerfile"
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/build-docker-tar.yml"
+
+jobs:
+  build-docker-tar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build iridescencecomponent1:0.0.1 (linux/amd64)
+        run: |
+          docker build --platform linux/amd64 -t iridescencecomponent1:0.0.1 .
+
+      - name: Smoke test container on port 8000
+        run: |
+          docker run -d --name iridescence-smoke -p 8000:8000 -e USE_MOCK_DATA=true iridescencecomponent1:0.0.1
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:8000/api/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://localhost:8000/api/health
+          echo ""
+          curl -sfI http://localhost:8000/ | head -n 5
+          docker rm -f iridescence-smoke
+
+      - name: Export iridescencecomponent1.tar
+        run: |
+          docker save -o iridescencecomponent1.tar iridescencecomponent1:0.0.1
+          ls -lh iridescencecomponent1.tar
+
+      - name: Upload iridescencecomponent1.tar artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iridescencecomponent1-tar
+          path: iridescencecomponent1.tar
+          retention-days: 7
