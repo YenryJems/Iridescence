@@ -90,6 +90,8 @@ export default function TopControlStrip({
           <UserCheck className="h-3.5 w-3.5 text-[#15803D] shrink-0" />
           <span className="sr-only">Persona</span>
           <select
+            id="top-persona-select"
+            name="persona"
             aria-label="Persona"
             value={persona}
             onChange={(e) => onPersonaChange(e.target.value)}
@@ -107,6 +109,8 @@ export default function TopControlStrip({
           <Globe className="h-3.5 w-3.5 text-[#15803D] shrink-0" />
           <span className="sr-only">Language</span>
           <select
+            id="top-language-select"
+            name="language"
             aria-label="Language"
             value={language}
             onChange={(e) => onLanguageChange(e.target.value)}

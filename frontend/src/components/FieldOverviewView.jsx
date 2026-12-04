@@ -113,6 +113,7 @@ export default function FieldOverviewView({
                 title={t.mapTitle}
                 heightClass="h-[320px] sm:h-[360px]"
                 showFallbackZones={false}
+                language={language}
               />
             ) : (
               <div className="rounded-2xl border border-[#E3EAE5] bg-[#F4F7F5]/50 p-6 h-[280px] flex flex-col items-center justify-center text-center">

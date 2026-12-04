@@ -368,11 +368,16 @@ export default function App() {
           </div>
 
           {/* Minimal Floating Language Selector */}
-          <label className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F7F5] hover:bg-[#E8F0EB] border border-[#E3EAE5] px-3 py-1.5 text-xs font-medium text-[#0F1F16] transition-colors cursor-pointer">
+          <label
+            htmlFor="language-selector"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F7F5] hover:bg-[#E8F0EB] border border-[#E3EAE5] px-3 py-1.5 text-xs font-medium text-[#0F1F16] transition-colors cursor-pointer"
+          >
             <Globe className="h-3.5 w-3.5 text-[#15803D] shrink-0" />
-            <span className="sr-only">Language</span>
+            <span className="sr-only">{t.languageLabel}</span>
             <select
-              aria-label="Language"
+              id="language-selector"
+              name="language"
+              aria-label={t.languageLabel}
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
               className="bg-transparent text-[#0F1F16] font-medium focus:outline-none cursor-pointer pr-1"

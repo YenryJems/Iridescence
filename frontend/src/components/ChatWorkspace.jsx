@@ -44,6 +44,7 @@ function ComposerPill({
   speechSupported,
   onToggleVoice,
   placeholder,
+  t,
 }) {
   return (
     <form
@@ -51,12 +52,15 @@ function ComposerPill({
       className="w-full rounded-[28px] bg-white border border-[#DCE5DE] focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-[#16A34A]/15 shadow-float px-4 py-2.5 flex items-end gap-2 transition-all"
     >
       <textarea
+        id="chat-composer-input"
+        name="message"
         rows={1}
         value={input}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
         disabled={isSending}
         placeholder={placeholder}
+        aria-label={placeholder}
         className="flex-1 resize-none bg-transparent py-2 px-1.5 text-[15.5px] leading-[1.55] text-[#0F1F16] placeholder:text-[#5B7063] focus:outline-none max-h-36 overflow-y-auto"
       />
 
@@ -66,8 +70,8 @@ function ComposerPill({
             type="button"
             onClick={onToggleVoice}
             disabled={isSending}
-            title={isListening ? 'Stop voice input' : 'Speak your question'}
-            aria-label={isListening ? 'Stop voice input' : 'Speak your question'}
+            title={isListening ? t.stopVoice : t.speakQuestion}
+            aria-label={isListening ? t.stopVoice : t.speakQuestion}
             className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors disabled:opacity-45 ${
               isListening
                 ? 'bg-[#FFF1F2] text-[#BE123C]'
@@ -85,7 +89,8 @@ function ComposerPill({
         <button
           type="submit"
           disabled={isSending || !input.trim()}
-          aria-label="Send message"
+          aria-label={t.sendMessage}
+          title={t.sendMessage}
           className="h-9 w-9 rounded-full bg-[#15803D] hover:bg-[#14532D] text-white flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
         >
           {isSending ? (
@@ -233,6 +238,7 @@ export default function ChatWorkspace({
             speechSupported={speechSupported}
             onToggleVoice={toggleVoiceInput}
             placeholder={placeholder}
+            t={t}
           />
 
           {/* 3–4 Clean Plain-Language Suggestion Rows */}
@@ -304,9 +310,11 @@ export default function ChatWorkspace({
                     <FormattedReplyText text={msg.content} />
 
                     {chartVisual && <InlineChartCard chart={chartVisual} />}
-                    {geoMap && <GeoMapCard geoMap={geoMap} />}
+                    {geoMap && <GeoMapCard geoMap={geoMap} language={language} />}
                     {comparisonMatrix && <ComparisonMatrixCard matrix={comparisonMatrix} />}
-                    {actionChecklist.length > 0 && <ActionChecklist items={actionChecklist} />}
+                    {actionChecklist.length > 0 && (
+                      <ActionChecklist items={actionChecklist} language={language} />
+                    )}
 
                     {/* Quiet Audit & Export Footer */}
                     <div className="pt-1 flex flex-wrap items-center gap-2 text-xs text-[#5B7063]">
@@ -412,6 +420,7 @@ export default function ChatWorkspace({
             speechSupported={speechSupported}
             onToggleVoice={toggleVoiceInput}
             placeholder={placeholder}
+            t={t}
           />
         </div>
       </div>

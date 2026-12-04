@@ -1,23 +1,25 @@
 import React, { useState } from 'react';
 import { Check, ListChecks } from 'lucide-react';
+import { getUiStrings } from '../utils/i18n.js';
 
 const URGENCY_BADGE = {
   now: {
-    label: 'Now',
+    key: 'urgencyNow',
     classes: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]',
   },
   today: {
-    label: 'Today',
+    key: 'urgencyToday',
     classes: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
   },
   monitor: {
-    label: 'Monitor',
+    key: 'urgencyMonitor',
     classes: 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]',
   },
 };
 
-export default function ActionChecklist({ items }) {
+export default function ActionChecklist({ items, language = 'en' }) {
   const [checkedMap, setCheckedMap] = useState({});
+  const t = getUiStrings(language);
 
   if (!Array.isArray(items) || items.length === 0) {
     return null;
@@ -32,10 +34,10 @@ export default function ActionChecklist({ items }) {
       <div className="px-3.5 py-2.5 border-b border-[#DCE5DE] bg-[#F7FAF7] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-[#0F1F16]">
           <ListChecks className="h-3.5 w-3.5 text-[#15803D]" />
-          <span>Field Action Checklist</span>
+          <span>{t.actionChecklistTitle}</span>
         </div>
         <span className="text-[11px] text-[#5B7063] tabular-nums">
-          {Object.values(checkedMap).filter(Boolean).length}/{items.length} done
+          {Object.values(checkedMap).filter(Boolean).length}/{items.length} {t.doneWord}
         </span>
       </div>
 
@@ -66,7 +68,7 @@ export default function ActionChecklist({ items }) {
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide border ${badge.classes}`}
                     >
-                      {badge.label}
+                      {t[badge.key]}
                     </span>
                     <span
                       className={`text-xs font-semibold ${

@@ -139,7 +139,7 @@ export function FloatingSidebarContent({
                   ? 'h-2 w-2 rounded-full bg-[#D97706] shrink-0'
                   : 'absolute top-2 right-2.5 h-2 w-2 rounded-full bg-[#D97706]'
               }
-              aria-label={`${alertCount} alerts`}
+              aria-label={`${alertCount} ${t.alertsWord}`}
             />
           )}
         </button>
@@ -246,8 +246,8 @@ export function FloatingSidebarContent({
             <button
               type="button"
               onClick={onRefresh}
-              title="Refresh connection"
-              aria-label="Refresh connection"
+              title={t.refreshConnection}
+              aria-label={t.refreshConnection}
               className="h-8 w-8 rounded-full flex items-center justify-center text-[#5B7063] hover:bg-[#E8F0EB] hover:text-[#14532D] transition-colors shrink-0"
             >
               <RefreshCw className="h-3.5 w-3.5" />

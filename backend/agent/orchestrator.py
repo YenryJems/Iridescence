@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from backend.agent.tools import (
+    analyze_dataset,
     build_gemini_tools,
     check_data_quality,
     compare_datasets,
@@ -55,7 +56,8 @@ _PERSONA_INSTRUCTIONS: dict[str, str] = {
         "STRICTLY AVOID tech/science jargon in normal replies: NEVER use words like 'telemetry', 'payload', "
         "'statistical outliers', 'stale timestamps', 'centibars', 'ET₀', 'dataset ID', or raw JSON/column names. "
         "Translate readings into plain real-world meaning: "
-        "- High soil moisture tension (>80 cb) -> 'soil is very dry (needs water soon)'; 30–60 cb -> 'soil moisture looks healthy'; <20 cb -> 'soil is already wet'. "
+        "- Soil moisture tension (Watermark): >80 cb -> 'soil is very dry (needs water soon)'; 40–80 cb -> 'soil is getting dry (check soon)'; 20–40 cb -> 'soil moisture looks healthy'; <20 cb -> 'soil is already wet'. "
+        "NEVER write vague 'units' for soil moisture (e.g., do NOT say 'around 66 units'); describe the plain condition and, if citing the number, explain it simply (e.g., 'dryness reading of 66, where 0 is wet and 80+ is very dry'). "
         "- Old sensor timestamps (>48h) -> 'your field sensors haven't sent new updates since [date], so check the soil by hand before watering'. "
         "- High PM2.5 / PM10 -> 'the air outside is dusty/unhealthy—workers should wear dust masks or work early morning'. "
         "- Local units -> friendly sizes like '3.4 hectares (34 stremmata)'. "
@@ -68,7 +70,8 @@ _PERSONA_INSTRUCTIONS: dict[str, str] = {
         "STRICTLY AVOID tech/science jargon: NEVER use words like 'telemetry', 'payload', 'statistical outliers', "
         "'stale timestamps', 'centibars', 'ET₀', 'dataset ID', or raw JSON/column names. "
         "Translate readings into plain farm meaning: "
-        "- High soil moisture tension (>80 cb) -> 'soil is very dry (needs water soon)'; 30–60 cb -> 'soil moisture looks healthy'; <20 cb -> 'soil is already wet'. "
+        "- Soil moisture tension (Watermark): >80 cb -> 'soil is very dry (needs water soon)'; 40–80 cb -> 'soil is getting dry (check soon)'; 20–40 cb -> 'soil moisture looks healthy'; <20 cb -> 'soil is already wet'. "
+        "NEVER write vague 'units' for soil moisture (e.g., do NOT say 'around 66 units'); describe the plain condition and, if citing the number, explain it simply (e.g., 'dryness reading of 66, where 0 is wet and 80+ is very dry'). "
         "- Old sensor timestamps (>48h) -> 'your field sensors haven't sent new updates since [date], so check the soil by hand before watering'. "
         "- High PM2.5 / PM10 -> 'the air outside is dusty/unhealthy—workers should wear dust masks or work early morning'. "
         "- Local units -> friendly sizes like '3.4 hectares (34 stremmata)'. "
@@ -698,8 +701,7 @@ class EcoPulseOrchestrator:
             "numeric stats, distinct counts, quality, and sample rows) instead of calling `fetch_dataset` first. "
             "For clearly out-of-scope questions (e.g., retail prices not in any registered dataset), answer honestly "
             "from the active registry without fetching unrelated datasets.\n"
-            "3. When a question spans multiple datasets (e.g., correlating crop yield, irrigation, "
-            "soil/weather sensors, and air quality, or comparing pilots), call `compare_datasets` in one step.\n"
+            "3. For questions about specific crops, harvests, yields, or water volumes—even if spanning multiple datasets (e.g., crop yield and irrigation)—call `analyze_dataset` on the relevant dataset(s) (using `group_by` or `filter_column`/`filter_value` when helpful) so you can report actual crop and water figures. If a crop the user asks about (e.g., tomatoes or corn) is not in the records, say so honestly and list the crops that are present. Only call `compare_datasets` when the user explicitly asks to compare pilots/datasets side-by-side or compare data health across pilots.\n"
             "4. Never invent telemetry values, timestamps, or dataset IDs not returned by tools.\n"
             "5. Clean up messy raw fields for humans: convert cryptic keys, opaque codes, and local units "
             "(such as stremma -> hectares [÷10] and m² [×1000]) into plain language; round decimals cleanly; "
@@ -982,7 +984,7 @@ class EcoPulseOrchestrator:
         wants_compare_kw = any(kw in lower for kw in _COMPARE_KEYWORDS)
         wants_quality = any(kw in lower for kw in _QUALITY_KEYWORDS)
         wants_list = any(kw in lower for kw in _LIST_KEYWORDS)
-        wants_compare = wants_compare_kw or (len(matched_ids) >= 2 and not wants_quality)
+        wants_compare = wants_compare_kw
 
         if wants_compare and len(all_ids) >= 2:
             if len(matched_ids) >= 2:
@@ -1003,6 +1005,17 @@ class EcoPulseOrchestrator:
             result = await list_available_datasets(tool_trace)
             return self._format_catalog_reply(result, language)
 
+        if len(matched_ids) >= 2:
+            analyses: list[dict[str, Any]] = []
+            for ds_id in matched_ids[:2]:
+                res = await analyze_dataset(ds_id, tool_trace)
+                if res.get("status") == "ok":
+                    crop_col = self._find_crop_column(res.get("columns") or [])
+                    if crop_col:
+                        res = await analyze_dataset(ds_id, tool_trace, group_by=crop_col)
+                analyses.append(res)
+            return self._format_multi_analysis_reply(analyses, message, language, persona)
+
         if matched_ids:
             result = await fetch_dataset(matched_ids[0], tool_trace)
             return self._format_fetch_reply(result, language, persona)
@@ -1011,6 +1024,98 @@ class EcoPulseOrchestrator:
         await list_available_datasets(tool_trace)
         result = await fetch_dataset(all_ids[0], tool_trace)
         return self._format_fetch_reply(result, language, persona)
+
+    @staticmethod
+    def _find_crop_column(columns: list[str]) -> str | None:
+        """Return the first crop/category column name if present."""
+        for col in columns:
+            leaf = str(col).rsplit(".", 1)[-1].lower().replace("_", "")
+            if leaf in {"crop", "croptype", "cropname", "species", "cultivar", "variety"}:
+                return str(col)
+        return None
+
+    def _format_multi_analysis_reply(
+        self,
+        analyses: list[dict[str, Any]],
+        message: str,
+        language: str,
+        persona: str,
+    ) -> str:
+        """Format 2 analyzed datasets into a clear, farmer-friendly breakdown."""
+        t = _TEXTS[language]
+        is_farmer = _canonical_persona(persona) in {"general", "field_operator"}
+        ok_results = [r for r in analyses if r.get("status") == "ok"]
+        if not ok_results:
+            first_err = analyses[0].get("error", "Unknown error") if analyses else "Unknown error"
+            return t["error_prefix"].format(error=first_err)
+
+        lines: list[str] = []
+        found_crops: set[str] = set()
+        for res in ok_results:
+            ds_name = str(res.get("dataset_name") or res.get("dataset_id") or "Dataset").split(" (")[0].strip()
+            lines.append(f"**{ds_name}**")
+            grouped = res.get("grouped_rows") or []
+            if grouped:
+                first = grouped[0]
+                group_key = next(
+                    (k for k in first.keys() if k != "row_count" and not k.endswith(("_mean", "_sum"))),
+                    None,
+                )
+                metric_key = next(
+                    (
+                        k
+                        for k in first.keys()
+                        if k.endswith("_mean")
+                        and not k.lower().startswith(("year", "id_", "entity_id"))
+                    ),
+                    None,
+                )
+                if group_key:
+                    sorted_groups = sorted(
+                        grouped,
+                        key=lambda row: float(row.get(metric_key, 0) or 0) if metric_key else int(row.get("row_count", 0) or 0),
+                        reverse=True,
+                    )
+                    for row in sorted_groups[:5]:
+                        crop_label = str(row.get(group_key, "")).strip()
+                        if crop_label:
+                            found_crops.add(crop_label.lower())
+                        if metric_key and row.get(metric_key) is not None:
+                            base_col = metric_key[:-5]
+                            h_label, h_val = _humanize_metric(base_col, row.get(metric_key))
+                            lines.append(f"- **{crop_label}**: {h_label} — {h_val} ({row.get('row_count', 0)} records)")
+                        else:
+                            lines.append(f"- **{crop_label}**: {row.get('row_count', 0)} records")
+                    lines.append("")
+                    continue
+
+            stats = res.get("numeric_stats") or {}
+            meaningful = [
+                (col, st)
+                for col, st in stats.items()
+                if not col.lower().rsplit(".", 1)[-1].startswith(("year", "id", "winddir"))
+            ] or list(stats.items())
+            for col, st in meaningful[:4]:
+                if is_farmer:
+                    h_label, h_val = _humanize_metric(col, st.get("mean"))
+                    lines.append(f"- **{h_label}**: {h_val}")
+                else:
+                    lines.append(f"- **{_pretty_column_name(col)}**: avg {_format_num(st.get('mean'))}")
+            lines.append("")
+
+        # Note if user asked about specific crops not present in the inspected records
+        asked_crops = [
+            c for c in ("tomato", "tomatoes", "corn", "maize", "wheat", "cotton", "olive", "apple", "peach", "cherry")
+            if c in message.lower()
+        ]
+        if asked_crops and found_crops:
+            missing_asked = [c for c in asked_crops if not any(c.rstrip("es") in fc for fc in found_crops)]
+            if missing_asked:
+                lines.append(
+                    f"Note: {', '.join(missing_asked)} did not appear in the inspected records; the available crops are listed above."
+                )
+
+        return "\n".join(lines).strip()
 
     def _persona_action_line(
         self, persona: str, quality_status: str, t: dict[str, str]
@@ -1282,7 +1387,7 @@ class EcoPulseOrchestrator:
         chart = self._build_chart_visual(tool_trace)
         raw_vs_clean = self._extract_raw_vs_clean(tool_trace) if wants_raw_vs_clean else None
         action_checklist = (
-            self._build_action_checklist(tool_trace, persona) if wants_checklist else []
+            self._build_action_checklist(tool_trace, persona, language) if wants_checklist else []
         )
         follow_up_prompts = self._build_follow_up_prompts(
             tool_trace, datasets, language
@@ -1343,7 +1448,7 @@ class EcoPulseOrchestrator:
                     if group_key:
                         items = [
                             {
-                                "label": str(row.get(group_key, ""))[:24],
+                                "label": str(row.get(group_key, ""))[:56],
                                 "value": round(float(row.get(metric_key, 0) or 0), 2),
                             }
                             for row in grouped[:8]
@@ -1362,7 +1467,7 @@ class EcoPulseOrchestrator:
                 if len(ds_list) >= 2:
                     items = [
                         {
-                            "label": str(ds.get("dataset_name") or ds.get("dataset_id")).split(" (")[0][:24],
+                            "label": str(ds.get("dataset_name") or ds.get("dataset_id")).split(" (")[0].strip()[:56],
                             "value": round(float((ds.get("quality") or {}).get("score", 0) or 0), 1),
                         }
                         for ds in ds_list[:6]
@@ -1642,15 +1747,72 @@ class EcoPulseOrchestrator:
         self,
         tool_trace: list[dict[str, Any]],
         persona: str,
+        language: str = "en",
     ) -> list[dict[str, str]]:
         """Derive prioritized now/today/monitor actions strictly from tool_trace quality signals."""
         checklist: list[dict[str, str]] = []
         canonical = _canonical_persona(persona)
+        is_farmer = canonical in {"general", "field_operator"}
+
+        farmer_copy: dict[str, dict[str, str]] = {
+            "en": {
+                "outlier_title": "Check unusual field reading ({name})",
+                "outlier_detail": "A sensor reported an unusual jump. Double-check the field in person before changing irrigation.",
+                "stale_title": "Check soil and field by hand ({name})",
+                "stale_detail": "Field sensors haven't sent fresh updates recently. Check conditions on site before watering.",
+                "missing_title": "Check sensor connection ({name})",
+                "missing_detail": "Some readings are currently blank ({field}). Check sensor power or signal when you visit the field.",
+                "missing_detail_generic": "Some sensor readings are currently blank. Check sensor power or signal when you visit the field.",
+                "healthy_title": "Continue normal field checks",
+                "healthy_detail": "Sensor readings look steady and up to date.",
+            },
+            "el": {
+                "outlier_title": "Ελέγξτε ασυνήθιστη ένδειξη ({name})",
+                "outlier_detail": "Ένας αισθητήρας έδειξε απότομη μεταβολή. Ελέγξτε το χωράφι πριν αλλάξετε το πότισμα.",
+                "stale_title": "Ελέγξτε το χώμα με το χέρι ({name})",
+                "stale_detail": "Οι αισθητήρες δεν έχουν στείλει πρόσφατες ενημερώσεις. Ελέγξτε επιτόπου πριν ποτίσετε.",
+                "missing_title": "Ελέγξτε τη σύνδεση αισθητήρα ({name})",
+                "missing_detail": "Κάποιες μετρήσεις λείπουν ({field}). Ελέγξτε την μπαταρία ή το σήμα του αισθητήρα.",
+                "missing_detail_generic": "Κάποιες μετρήσεις αισθητήρων λείπουν. Ελέγξτε την μπαταρία ή το σήμα.",
+                "healthy_title": "Συνεχίστε κανονικά τους ελέγχους",
+                "healthy_detail": "Οι ενδείξεις των αισθητήρων είναι σταθερές και ενημερωμένες.",
+            },
+            "sl": {
+                "outlier_title": "Preverite nenavaden odčitek ({name})",
+                "outlier_detail": "Senzor je zaznal nenavaden skok. Pred spremembo namakanja preverite polje v živo.",
+                "stale_title": "Ročno preverite zemljo ({name})",
+                "stale_detail": "Senzorji zadnje čase niso poslali novih podatkov. Pred zalivanjem preverite stanje na polju.",
+                "missing_title": "Preverite povezavo senzorja ({name})",
+                "missing_detail": "Nekatere meritve manjkajo ({field}). Ob obisku polja preverite napajanje ali signal senzorja.",
+                "missing_detail_generic": "Nekatere meritve senzorjev manjkajo. Preverite napajanje ali signal senzorja.",
+                "healthy_title": "Nadaljujte z običajnimi pregledi",
+                "healthy_detail": "Odčitki senzorjev so stabilni in ažurni.",
+            },
+            "ro": {
+                "outlier_title": "Verificați o citire neobișnuită ({name})",
+                "outlier_detail": "Un senzor a raportat un salt neobișnuit. Verificați câmpul înainte de a schimba irigarea.",
+                "stale_title": "Verificați solul manual ({name})",
+                "stale_detail": "Senzorii nu au trimis date noi recent. Verificați starea pe teren înainte de a uda.",
+                "missing_title": "Verificați conexiunea senzorului ({name})",
+                "missing_detail": "Unele măsurători lipsesc ({field}). Verificați bateria sau semnalul senzorului pe câmp.",
+                "missing_detail_generic": "Unele măsurători ale senzorilor lipsesc. Verificați bateria sau semnalul.",
+                "healthy_title": "Continuați verificările obișnuite",
+                "healthy_detail": "Valorile senzorilor sunt stabile și actualizate.",
+            },
+        }
+        fc = farmer_copy.get(language, farmer_copy["en"])
+        seen_ds_ids: set[str] = set()
 
         for entry in tool_trace:
             if entry.get("status") != "ok":
                 continue
+            ds_id_key = str(entry.get("dataset_id") or entry.get("dataset_name") or "")
+            if ds_id_key:
+                if ds_id_key in seen_ds_ids:
+                    continue
+                seen_ds_ids.add(ds_id_key)
             ds_name = str(entry.get("dataset_name") or entry.get("dataset_id") or "Dataset")
+            short_name = ds_name.split(" (")[0].strip()
             quality = entry.get("quality") or {}
             if not quality:
                 continue
@@ -1662,35 +1824,64 @@ class EcoPulseOrchestrator:
             pagination = entry.get("pagination")
 
             if outliers > 0:
-                detail = next((f for f in flags if "outlier" in f.lower()), f"{outliers} statistical outlier(s) detected.")
-                title = (
-                    f"Inspect anomalous sensor or valve reading in {ds_name}"
-                    if canonical in {"general", "field_operator"}
-                    else f"Investigate {outliers} outlier(s) in {ds_name}"
-                )
-                checklist.append({"urgency": "now", "title": title, "detail": detail})
+                if is_farmer:
+                    checklist.append(
+                        {
+                            "urgency": "now",
+                            "title": fc["outlier_title"].format(name=short_name),
+                            "detail": fc["outlier_detail"],
+                        }
+                    )
+                else:
+                    detail = next((f for f in flags if "outlier" in f.lower()), f"{outliers} statistical outlier(s) detected.")
+                    checklist.append({"urgency": "now", "title": f"Investigate {outliers} outlier(s) in {ds_name}", "detail": detail})
 
             if stale > 0:
-                detail = next((f for f in flags if "stale" in f.lower()), f"{stale} stale record(s) detected.")
-                checklist.append(
-                    {
-                        "urgency": "today",
-                        "title": f"Verify telemetry freshness for {ds_name}",
-                        "detail": detail,
-                    }
-                )
+                if is_farmer:
+                    checklist.append(
+                        {
+                            "urgency": "today",
+                            "title": fc["stale_title"].format(name=short_name),
+                            "detail": fc["stale_detail"],
+                        }
+                    )
+                else:
+                    detail = next((f for f in flags if "stale" in f.lower()), f"{stale} stale record(s) detected.")
+                    checklist.append(
+                        {
+                            "urgency": "today",
+                            "title": f"Verify telemetry freshness for {ds_name}",
+                            "detail": detail,
+                        }
+                    )
 
             if missing > 0:
-                detail = next((f for f in flags if "missing" in f.lower()), f"{missing} missing value(s) detected.")
-                checklist.append(
-                    {
-                        "urgency": "today",
-                        "title": f"Check missing sensor fields in {ds_name}",
-                        "detail": detail,
-                    }
-                )
+                if is_farmer:
+                    raw_missing = next((f for f in flags if "missing" in f.lower()), "")
+                    col_match = re.search(r"column\s+([A-Za-z0-9_.-]+)", raw_missing)
+                    if col_match:
+                        friendly_field, _ = _humanize_metric(col_match.group(1), None)
+                        detail = fc["missing_detail"].format(field=friendly_field)
+                    else:
+                        detail = fc["missing_detail_generic"]
+                    checklist.append(
+                        {
+                            "urgency": "today",
+                            "title": fc["missing_title"].format(name=short_name),
+                            "detail": detail,
+                        }
+                    )
+                else:
+                    detail = next((f for f in flags if "missing" in f.lower()), f"{missing} missing value(s) detected.")
+                    checklist.append(
+                        {
+                            "urgency": "today",
+                            "title": f"Check missing sensor fields in {ds_name}",
+                            "detail": detail,
+                        }
+                    )
 
-            if isinstance(pagination, dict) and pagination.get("total"):
+            if not is_farmer and isinstance(pagination, dict) and pagination.get("total"):
                 total = pagination.get("total")
                 page_size = pagination.get("pageSize", pagination.get("page_size", ""))
                 checklist.append(
@@ -1705,8 +1896,12 @@ class EcoPulseOrchestrator:
             checklist.append(
                 {
                     "urgency": "monitor",
-                    "title": "Continue routine telemetry monitoring",
-                    "detail": "No missing values, stale timestamps, or statistical outliers were flagged in the inspected data.",
+                    "title": fc["healthy_title"] if is_farmer else "Continue routine telemetry monitoring",
+                    "detail": (
+                        fc["healthy_detail"]
+                        if is_farmer
+                        else "No missing values, stale timestamps, or statistical outliers were flagged in the inspected data."
+                    ),
                 }
             )
 

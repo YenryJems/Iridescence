@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import { MapPin } from 'lucide-react';
+import { getUiStrings, translateMetricLabel } from '../utils/i18n.js';
 
 const STATUS_STYLE = {
   good: {
@@ -30,10 +31,13 @@ function escapePopupHtml(value) {
 
 export default function GeoMapCard({
   geoMap,
-  title = 'Field & Station Geo-Map',
+  title,
   heightClass = 'h-[220px]',
   showFallbackZones = true,
+  language = 'en',
 }) {
+  const t = getUiStrings(language);
+  const resolvedTitle = title || t.fieldMapTitle;
   const containerRef = useRef(null);
   const mapInstanceRef = useRef(null);
 
@@ -153,11 +157,11 @@ export default function GeoMapCard({
       <div className="px-4 py-2.5 border-b border-[#DCE5DE] bg-white flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-[#0F1F16]">
           <MapPin className="h-4 w-4 text-[#15803D]" />
-          <span>{title}</span>
+          <span>{resolvedTitle}</span>
         </div>
         <div className="flex items-center gap-2 text-xs text-[#5B7063]">
           <span>
-            {isFallback ? 'Regional overview' : `${markers.length} mapped stations`}
+            {isFallback ? t.regionalOverview : `${markers.length} ${t.mappedStations}`}
           </span>
         </div>
       </div>
@@ -170,10 +174,10 @@ export default function GeoMapCard({
             const st = STATUS_STYLE[zone.status] || STATUS_STYLE.good;
             const statusText =
               zone.status === 'critical'
-                ? 'Needs attention'
+                ? t.statusAlert
                 : zone.status === 'warning'
-                ? 'Check first'
-                : 'Healthy';
+                ? t.statusCheck
+                : t.statusGood;
             return (
               <div
                 key={zone.id}
@@ -189,7 +193,7 @@ export default function GeoMapCard({
                   <div className="mt-2 grid grid-cols-1 gap-1 text-[13px] leading-snug text-[#42584B]">
                     {Object.entries(zone.metrics).map(([k, v]) => (
                       <div key={k} className="flex items-baseline justify-between gap-2">
-                        <span className="text-[#5B7063]">{k}</span>
+                        <span className="text-[#5B7063]">{translateMetricLabel(k, language)}</span>
                         <strong className="text-[#0F1F16] font-semibold text-right">{v}</strong>
                       </div>
                     ))}
