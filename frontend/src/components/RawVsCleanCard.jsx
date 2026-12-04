@@ -22,16 +22,16 @@ export default function RawVsCleanCard({ preview }) {
             )}
           </span>
           <div className="min-w-0">
-            <h4 className="text-xs font-bold text-[#0F1F16] truncate">
+            <h4 className="text-sm font-bold text-[#0F1F16] truncate leading-snug">
               Data Cleanup Preview
             </h4>
-            <p className="text-[11px] text-[#5B7063] truncate">
+            <p className="text-xs text-[#5B7063] truncate mt-0.5">
               {preview.dataset_name || 'Connected DS2 Offer'}
             </p>
           </div>
         </div>
 
-        <div className="inline-flex rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] p-0.5 text-[11px] font-semibold">
+        <div className="inline-flex rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] p-0.5 text-xs font-semibold">
           <button
             type="button"
             onClick={() => setMode('clean')}
@@ -62,13 +62,13 @@ export default function RawVsCleanCard({ preview }) {
           {cleanEntries.map(([label, value]) => (
             <div
               key={label}
-              className="rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] px-2.5 py-2"
+              className="rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] px-3 py-2.5"
             >
-              <div className="text-[10px] font-medium text-[#5B7063] truncate" title={label}>
+              <div className="text-xs font-medium text-[#5B7063] truncate leading-snug" title={label}>
                 {label}
               </div>
               <div
-                className="mt-0.5 text-xs font-semibold text-[#0F1F16] font-mono tabular-nums truncate"
+                className="mt-1 text-sm font-semibold text-[#0F1F16] font-mono tabular-nums truncate leading-snug"
                 title={String(value ?? '—')}
               >
                 {value === null || value === undefined || value === ''
@@ -81,7 +81,7 @@ export default function RawVsCleanCard({ preview }) {
           ))}
         </div>
       ) : (
-        <pre className="rounded-lg border border-[#DCE5DE] bg-[#0F1F16] text-[#E8F5EC] p-3 text-[11px] font-mono overflow-x-auto leading-relaxed">
+        <pre className="rounded-lg border border-[#DCE5DE] bg-[#0F1F16] text-[#E8F5EC] p-3.5 text-[13px] font-mono overflow-x-auto leading-[1.65]">
           {JSON.stringify(preview.raw_sample, null, 2)}
         </pre>
       )}

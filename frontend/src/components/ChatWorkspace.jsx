@@ -191,10 +191,10 @@ export default function ChatWorkspace({
               <BrandLogo className="h-6 w-6" />
             </div>
 
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F1F16] text-center">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F1F16] text-center leading-tight">
               Check your fields, water, and local conditions
             </h2>
-            <p className="mt-2 text-sm text-[#42584B] text-center max-w-xl leading-relaxed">
+            <p className="mt-2.5 text-[15.5px] sm:text-base text-[#42584B] text-center max-w-xl leading-[1.65]">
               Ask in plain language about soil moisture, weather, irrigation, or sensor health
               across your connected DS2 data offers—no technical setup needed.
             </p>
@@ -240,16 +240,16 @@ export default function ChatWorkspace({
                       className="text-left rounded-xl border border-[#DCE5DE] bg-[#F7FAF7] hover:bg-[#E8F5EC]/60 hover:border-[#C6E7D0] p-3 transition-colors group disabled:opacity-50"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#0F1F16] group-hover:text-[#14532D] line-clamp-2 leading-snug">
+                        <span className="text-sm font-semibold text-[#0F1F16] group-hover:text-[#14532D] line-clamp-2 leading-snug">
                           {ds.name || ds.id}
                         </span>
                         {ds.is_placeholder && (
-                          <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] text-[10px] font-medium">
+                          <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] text-[11px] font-medium">
                             Mock
                           </span>
                         )}
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-[#42584B]">
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-[#42584B]">
                         {ds.domain && (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white text-[#14532D] border border-[#DCE5DE] font-medium">
                             <Tag className="h-2.5 w-2.5 text-[#15803D]" />
@@ -282,10 +282,10 @@ export default function ChatWorkspace({
                     type="button"
                     disabled={isSending}
                     onClick={() => onSendMessage(item.prompt)}
-                    className="text-left rounded-xl border border-[#C6E7D0] bg-[#E8F5EC]/50 hover:bg-[#E8F5EC] px-3 py-2 transition-colors disabled:opacity-50"
+                    className="text-left rounded-xl border border-[#C6E7D0] bg-[#E8F5EC]/50 hover:bg-[#E8F5EC] px-3.5 py-2.5 transition-colors disabled:opacity-50"
                   >
-                    <div className="text-xs font-bold text-[#14532D]">{item.label}</div>
-                    <div className="text-[11px] text-[#42584B] truncate mt-0.5">{item.prompt}</div>
+                    <div className="text-sm font-bold text-[#14532D] leading-snug">{item.label}</div>
+                    <div className="text-[13px] text-[#42584B] truncate mt-1 leading-snug">{item.prompt}</div>
                   </button>
                 ))}
               </div>
@@ -300,7 +300,7 @@ export default function ChatWorkspace({
                     type="button"
                     disabled={isSending}
                     onClick={() => onSendMessage(promptText)}
-                    className="text-left text-xs font-medium px-3 py-1.5 rounded-full bg-white hover:bg-[#E8F5EC] text-[#0F1F16] hover:text-[#14532D] border border-[#DCE5DE] hover:border-[#C6E7D0] transition-colors disabled:opacity-50"
+                    className="text-left text-[13.5px] font-medium px-3.5 py-1.5 rounded-full bg-white hover:bg-[#E8F5EC] text-[#0F1F16] hover:text-[#14532D] border border-[#DCE5DE] hover:border-[#C6E7D0] transition-colors disabled:opacity-50 leading-snug"
                   >
                     {promptText}
                   </button>
@@ -318,7 +318,7 @@ export default function ChatWorkspace({
               if (isUser) {
                 return (
                   <div key={idx} className="flex justify-end items-start gap-2.5">
-                    <div className="max-w-[82%] rounded-2xl rounded-tr-md bg-[#14532D] text-white px-4 py-2.5 text-sm leading-relaxed shadow-float-sm">
+                    <div className="max-w-[82%] rounded-2xl rounded-tr-md bg-[#14532D] text-white px-4 py-3 text-[15.5px] leading-[1.65] shadow-float-sm">
                       <div className="whitespace-pre-wrap break-words">{msg.content}</div>
                     </div>
                     <div className="h-8 w-8 rounded-xl bg-[#E8F5EC] border border-[#C6E7D0] text-[#14532D] flex items-center justify-center shrink-0 mt-0.5">
@@ -347,7 +347,7 @@ export default function ChatWorkspace({
                     </div>
 
                     <div
-                      className={`flex-1 min-w-0 rounded-2xl rounded-tl-md bg-[#F7FAF7] border px-4 py-3.5 space-y-3.5 transition-colors ${
+                      className={`flex-1 min-w-0 rounded-2xl rounded-tl-md bg-[#F7FAF7] border px-5 py-4 space-y-4 transition-colors ${
                         isSelected ? 'border-[#16A34A]' : 'border-[#DCE5DE]'
                       }`}
                     >
@@ -418,7 +418,7 @@ export default function ChatWorkspace({
                           type="button"
                           disabled={isSending}
                           onClick={() => onSendMessage(chip)}
-                          className="text-left text-xs font-medium px-3 py-1 rounded-full bg-white hover:bg-[#E8F5EC] text-[#42584B] hover:text-[#14532D] border border-[#DCE5DE] hover:border-[#C6E7D0] transition-colors disabled:opacity-50"
+                          className="text-left text-[13.5px] font-medium px-3.5 py-1.5 rounded-full bg-white hover:bg-[#E8F5EC] text-[#42584B] hover:text-[#14532D] border border-[#DCE5DE] hover:border-[#C6E7D0] transition-colors disabled:opacity-50 leading-snug"
                         >
                           {chip}
                         </button>
@@ -441,7 +441,7 @@ export default function ChatWorkspace({
                     return (
                       <div
                         key={label}
-                        className={`flex items-center gap-2 text-xs transition-opacity ${
+                        className={`flex items-center gap-2.5 text-[13.5px] leading-relaxed transition-opacity ${
                           isDone || isActive
                             ? 'text-[#14532D] font-medium opacity-100'
                             : 'text-[#5B7063] opacity-55'
@@ -487,7 +487,7 @@ export default function ChatWorkspace({
                 ? 'Listening... speak your farm question now'
                 : 'Ask about irrigation, soil moisture, weather, or sensor health...'
             }
-            className="flex-1 resize-none rounded-xl border border-[#DCE5DE] bg-white px-3.5 py-2.5 text-sm leading-snug text-[#0F1F16] placeholder:text-[#5B7063] focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A] disabled:bg-[#F3F6F3]"
+            className="flex-1 resize-none rounded-xl border border-[#DCE5DE] bg-white px-4 py-3 text-[15.5px] leading-[1.6] text-[#0F1F16] placeholder:text-[#5B7063] focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A] disabled:bg-[#F3F6F3]"
           />
           {speechSupported && (
             <button

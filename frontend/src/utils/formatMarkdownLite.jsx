@@ -25,7 +25,7 @@ function renderInline(text, keyPrefix) {
       parts.push(
         <code
           key={`${keyPrefix}-c-${tokenIdx}`}
-          className="font-mono text-[12px] px-1.5 py-0.5 rounded bg-[#E8F5EC] text-[#14532D] border border-[#C6E7D0]"
+          className="font-mono text-[13.5px] px-1.5 py-0.5 rounded bg-[#E8F5EC] text-[#14532D] border border-[#C6E7D0]"
         >
           {token.slice(1, -1)}
         </code>
@@ -52,9 +52,9 @@ export function FormattedReplyText({ text }) {
     if (listItems.length === 0) return;
     if (listType === 'ol') {
       blocks.push(
-        <ol key={`ol-${keySuffix}`} className="list-decimal pl-5 space-y-1 text-[#0F1F16]">
+        <ol key={`ol-${keySuffix}`} className="list-decimal pl-5 space-y-2 text-[#0F1F16]">
           {listItems.map((item, idx) => (
-            <li key={idx} className="leading-relaxed">
+            <li key={idx} className="leading-[1.7]">
               {renderInline(item, `ol-${keySuffix}-${idx}`)}
             </li>
           ))}
@@ -62,9 +62,9 @@ export function FormattedReplyText({ text }) {
       );
     } else {
       blocks.push(
-        <ul key={`ul-${keySuffix}`} className="list-disc pl-5 space-y-1 text-[#0F1F16]">
+        <ul key={`ul-${keySuffix}`} className="list-disc pl-5 space-y-2 text-[#0F1F16]">
           {listItems.map((item, idx) => (
-            <li key={idx} className="leading-relaxed">
+            <li key={idx} className="leading-[1.7]">
               {renderInline(item, `ul-${keySuffix}-${idx}`)}
             </li>
           ))}
@@ -102,9 +102,14 @@ export function FormattedReplyText({ text }) {
 
     flushList(idx);
 
+    if (line === '---' || line === '***') {
+      blocks.push(<hr key={`hr-${idx}`} className="border-[#DCE5DE] my-2" />);
+      return;
+    }
+
     if (headingMatch) {
       blocks.push(
-        <h4 key={`h-${idx}`} className="text-sm font-semibold text-[#14532D] pt-1">
+        <h4 key={`h-${idx}`} className="text-[17px] font-bold text-[#14532D] pt-1.5 leading-snug">
           {renderInline(headingMatch[1], `h-${idx}`)}
         </h4>
       );
@@ -112,7 +117,7 @@ export function FormattedReplyText({ text }) {
     }
 
     blocks.push(
-      <p key={`p-${idx}`} className="leading-relaxed text-[#0F1F16]">
+      <p key={`p-${idx}`} className="leading-[1.7] text-[#0F1F16]">
         {renderInline(line, `p-${idx}`)}
       </p>
     );
@@ -120,5 +125,5 @@ export function FormattedReplyText({ text }) {
 
   flushList('end');
 
-  return <div className="space-y-2 text-[14px] max-w-[70ch]">{blocks}</div>;
+  return <div className="space-y-3 text-[15.5px] sm:text-[16px] leading-[1.7] max-w-[68ch]">{blocks}</div>;
 }
