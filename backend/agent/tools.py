@@ -4,12 +4,98 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import re
 import time
 from typing import Any
 
 from backend.config.settings import get_dataset_by_id, load_datasets
 from backend.connector.client import DS2ConnectorClient
-from backend.connector.normalizer import compare_normalized_datasets, normalize_payload
+from backend.connector.normalizer import (
+    compare_normalized_datasets,
+    extract_records,
+    normalize_payload,
+)
+import pandas as pd
+
+
+_SECRET_KEY_FRAGMENTS: tuple[str, ...] = (
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "api_key",
+    "apikey",
+    "authorization",
+    "cookie",
+    "credential",
+    "private_key",
+)
+
+_INTERNAL_DB_KEYS: set[str] = {
+    "_id",
+    "fieldid",
+    "dbproject",
+    "objectid",
+    "datasetversion",
+}
+
+_PII_KEY_FRAGMENTS: tuple[str, ...] = (
+    "email",
+    "phone",
+    "mobile",
+    "telephone",
+    "ssn",
+    "national_id",
+    "tax_id",
+    "iban",
+    "home_address",
+    "street_address",
+    "owner_name",
+    "farmer_name",
+    "full_name",
+)
+
+_JWT_RE = re.compile(r"eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+")
+_API_KEY_RE = re.compile(r"(?:AQ\.|AIza)[A-Za-z0-9_\-\.]{10,}")
+
+
+def _sanitize_error(message: str | None) -> str:
+    """Scrub any accidental JWTs or API keys from connector error messages."""
+    if not message:
+        return "Connector request failed."
+    cleaned = _JWT_RE.sub("[REDACTED_TOKEN]", str(message))
+    cleaned = _API_KEY_RE.sub("[REDACTED_KEY]", cleaned)
+    return cleaned
+
+
+def _sanitize_row(row: Any) -> Any:
+    """Strip secrets/internal DB noise and mask PII keys in record previews."""
+    if not isinstance(row, dict):
+        return row
+    sanitized: dict[str, Any] = {}
+    for raw_k, val in row.items():
+        k = str(raw_k)
+        leaf = k.rsplit(".", 1)[-1].lower()
+        k_low = k.lower()
+        if any(frag in k_low for frag in _SECRET_KEY_FRAGMENTS):
+            continue
+        if leaf in _INTERNAL_DB_KEYS:
+            continue
+        if any(frag in k_low for frag in _PII_KEY_FRAGMENTS):
+            sanitized[k] = "[REDACTED]"
+            continue
+        if isinstance(val, str):
+            val = _JWT_RE.sub("[REDACTED_TOKEN]", val)
+            val = _API_KEY_RE.sub("[REDACTED_KEY]", val)
+        sanitized[k] = val
+    return sanitized
+
+
+def _sanitize_rows(rows: Any) -> list[dict[str, Any]]:
+    """Sanitize a list of record dictionaries."""
+    if not isinstance(rows, list):
+        return []
+    return [_sanitize_row(r) for r in rows if isinstance(r, dict)]
 
 
 def _format_dataset_catalog_hint(datasets: list[dict[str, Any]]) -> str:
@@ -237,7 +323,9 @@ async def fetch_dataset(
     pagination = _extract_pagination(fetch_result.get("raw_payload"), fetch_result)
 
     if normalized is None:
-        error_msg = fetch_result.get("error") or "Connector returned no payload."
+        error_msg = _sanitize_error(
+            fetch_result.get("error") or "Connector returned no payload."
+        )
         tool_trace.append(
             {
                 "tool": "fetch_dataset",
@@ -265,7 +353,7 @@ async def fetch_dataset(
         "record_count": normalized.get("record_count", 0),
         "columns": normalized.get("columns", []),
         "numeric_stats": normalized.get("numeric_stats", {}),
-        "sample_rows": normalized.get("sample_rows", []),
+        "sample_rows": _sanitize_rows(normalized.get("sample_rows", [])),
     }
     if pagination is not None:
         summary["pagination"] = pagination
@@ -368,7 +456,9 @@ async def check_data_quality(
     pagination = _extract_pagination(fetch_result.get("raw_payload"), fetch_result)
 
     if normalized is None:
-        error_msg = fetch_result.get("error") or "Connector returned no payload."
+        error_msg = _sanitize_error(
+            fetch_result.get("error") or "Connector returned no payload."
+        )
         tool_trace.append(
             {
                 "tool": "check_data_quality",
@@ -398,7 +488,7 @@ async def check_data_quality(
         "record_count": record_count,
         "columns": normalized.get("columns", []),
         "numeric_stats": normalized.get("numeric_stats", {}),
-        "sample_rows": normalized.get("sample_rows", []),
+        "sample_rows": _sanitize_rows(normalized.get("sample_rows", [])),
         "quality": quality,
     }
     if pagination is not None:
@@ -668,6 +758,214 @@ async def compare_datasets(
     }
 
 
+async def analyze_dataset(
+    dataset_id: str,
+    tool_trace: list[dict[str, Any]],
+    group_by: str | None = None,
+    sort_by: str | None = None,
+    sort_order: str = "desc",
+    filter_column: str | None = None,
+    filter_value: str | None = None,
+    top_n: int = 5,
+    page: int | None = None,
+    page_size: int | None = None,
+    from_time: str | None = None,
+    to_time: str | None = None,
+) -> dict[str, Any]:
+    """Run schema-agnostic profiling: distinct counts, optional filter, group-by, and top-N ranking."""
+    query_params = _build_query_params(
+        page=page,
+        page_size=page_size,
+        from_time=from_time,
+        to_time=to_time,
+    )
+    dataset = get_dataset_by_id(dataset_id)
+    if dataset is None:
+        available_ids = [ds.get("id") for ds in load_datasets()]
+        error_msg = f"Dataset '{dataset_id}' was not found in the active registry."
+        tool_trace.append(
+            {
+                "tool": "analyze_dataset",
+                "dataset_id": dataset_id,
+                "dataset_name": dataset_id,
+                "endpoint": "",
+                "status": "error",
+                "latency_ms": 0.0,
+                "source_mode": "registry",
+                "quality": None,
+                "pagination": None,
+                "query_params": query_params or None,
+                "summary": {"error": error_msg, "available_ids": available_ids},
+            }
+        )
+        return {"status": "error", "error": error_msg, "available_ids": available_ids}
+
+    client = DS2ConnectorClient()
+    fetch_result, normalized = await _fetch_and_normalize_one(
+        client, dataset, query_params=query_params
+    )
+    endpoint = (
+        fetch_result.get("endpoint")
+        or dataset.get("endpoint_url")
+        or dataset.get("endpoint_path", "")
+    )
+    agreement_id = fetch_result.get("agreement_id") or dataset.get("agreement_id", "")
+    latency_ms = float(fetch_result.get("latency_ms") or 0.0)
+    source_mode = fetch_result.get("source_mode") or "unknown"
+    pagination = _extract_pagination(fetch_result.get("raw_payload"), fetch_result)
+
+    if normalized is None:
+        error_msg = _sanitize_error(
+            fetch_result.get("error") or "Connector returned no payload."
+        )
+        tool_trace.append(
+            {
+                "tool": "analyze_dataset",
+                "dataset_id": dataset["id"],
+                "dataset_name": dataset.get("name", dataset["id"]),
+                "endpoint": endpoint,
+                "agreement_id": agreement_id,
+                "status": "error",
+                "latency_ms": latency_ms,
+                "source_mode": source_mode,
+                "quality": None,
+                "pagination": pagination,
+                "query_params": query_params or None,
+                "summary": {"error": error_msg},
+            }
+        )
+        return {"status": "error", "dataset_id": dataset["id"], "error": error_msg}
+
+    records = extract_records(fetch_result.get("raw_payload"))
+    df = pd.json_normalize(records, sep=".") if records else pd.DataFrame()
+
+    # Optional case-insensitive filter
+    filter_applied: dict[str, Any] | None = None
+    if not df.empty and filter_column and filter_value is not None:
+        col_map = {str(c).lower(): str(c) for c in df.columns}
+        matched_col = col_map.get(filter_column.strip().lower())
+        if matched_col:
+            needle = str(filter_value).strip().lower()
+            mask = df[matched_col].astype(str).str.lower().str.contains(needle, regex=False, na=False)
+            df = df[mask]
+            filter_applied = {
+                "column": matched_col,
+                "value": filter_value,
+                "matched_rows": int(len(df)),
+            }
+
+    # Distinct counts & top values for non-numeric / low-cardinality columns
+    distinct_summary: dict[str, Any] = {}
+    if not df.empty:
+        for col in df.columns:
+            col_name = str(col)
+            series = df[col].dropna()
+            if series.empty:
+                continue
+            as_str = series.map(lambda v: str(v) if isinstance(v, (list, dict)) else v)
+            try:
+                nunique = int(as_str.nunique())
+            except TypeError:
+                nunique = int(series.astype(str).nunique())
+                as_str = series.astype(str)
+            if not pd.api.types.is_numeric_dtype(df[col]) or nunique <= 15:
+                top_vals = {
+                    str(k): int(v)
+                    for k, v in as_str.value_counts().head(6).items()
+                }
+                distinct_summary[col_name] = {
+                    "unique_count": nunique,
+                    "top_values": top_vals,
+                }
+
+    # Optional group_by aggregation over numeric columns
+    grouped_rows: list[dict[str, Any]] = []
+    if not df.empty and group_by:
+        col_map = {str(c).lower(): str(c) for c in df.columns}
+        matched_group = col_map.get(group_by.strip().lower())
+        if matched_group:
+            num_cols = [
+                str(c) for c in df.columns
+                if pd.api.types.is_numeric_dtype(df[c]) and not pd.api.types.is_bool_dtype(df[c])
+            ][:6]
+            temp_df = df.copy()
+            temp_df[matched_group] = temp_df[matched_group].astype(str)
+            for grp_val, grp_df in list(temp_df.groupby(matched_group, dropna=False))[:15]:
+                entry_row: dict[str, Any] = {
+                    matched_group: str(grp_val),
+                    "row_count": int(len(grp_df)),
+                }
+                for nc in num_cols:
+                    vals = pd.to_numeric(grp_df[nc], errors="coerce").dropna()
+                    if not vals.empty:
+                        entry_row[f"{nc}_mean"] = round(float(vals.mean()), 3)
+                        entry_row[f"{nc}_sum"] = round(float(vals.sum()), 3)
+                grouped_rows.append(entry_row)
+            grouped_rows.sort(key=lambda r: r.get("row_count", 0), reverse=True)
+
+    # Optional sort_by ranking (Top-N / Bottom-N)
+    ranked_rows: list[dict[str, Any]] = []
+    clamped_n = max(1, min(int(top_n or 5), 10))
+    if not df.empty and sort_by:
+        col_map = {str(c).lower(): str(c) for c in df.columns}
+        matched_sort = col_map.get(sort_by.strip().lower())
+        if matched_sort:
+            ascending = str(sort_order or "desc").strip().lower() == "asc"
+            sorted_df = df.sort_values(by=matched_sort, ascending=ascending, na_position="last")
+            for row in sorted_df.head(clamped_n).to_dict(orient="records"):
+                ranked_rows.append(
+                    {
+                        str(k): (None if pd.isna(v) else v) if not isinstance(v, (list, dict)) else v
+                        for k, v in row.items()
+                    }
+                )
+
+    summary: dict[str, Any] = {
+        "record_count": int(len(df)),
+        "total_fetched_rows": normalized.get("record_count", 0),
+        "columns": normalized.get("columns", []),
+        "numeric_stats": normalized.get("numeric_stats", {}),
+        "distinct_summary": distinct_summary,
+        "filter_applied": filter_applied,
+        "grouped_rows": grouped_rows,
+        "ranked_rows": _sanitize_rows(ranked_rows),
+        "sample_rows": _sanitize_rows(normalized.get("sample_rows", [])),
+    }
+    if pagination is not None:
+        summary["pagination"] = pagination
+
+    tool_trace.append(
+        {
+            "tool": "analyze_dataset",
+            "dataset_id": dataset["id"],
+            "dataset_name": dataset.get("name", dataset["id"]),
+            "endpoint": endpoint,
+            "agreement_id": agreement_id,
+            "status": "ok",
+            "latency_ms": latency_ms,
+            "source_mode": source_mode,
+            "quality": normalized.get("quality"),
+            "pagination": pagination,
+            "query_params": query_params or None,
+            "summary": summary,
+        }
+    )
+
+    return {
+        "status": "ok",
+        "dataset_id": dataset["id"],
+        "dataset_name": dataset.get("name", dataset["id"]),
+        "region": dataset.get("region", ""),
+        "domain": dataset.get("domain", ""),
+        "endpoint": endpoint,
+        "source_mode": source_mode,
+        "latency_ms": latency_ms,
+        "quality": normalized.get("quality"),
+        "pagination": pagination,
+        **summary,
+    }
+
+
 async def execute_tool(
     name: str,
     arguments: dict[str, Any] | None,
@@ -695,6 +993,21 @@ async def execute_tool(
         return await check_data_quality(
             str(args.get("dataset_id", "")),
             tool_trace,
+            page=page,
+            page_size=page_size,
+            from_time=from_time,
+            to_time=to_time,
+        )
+    if name == "analyze_dataset":
+        return await analyze_dataset(
+            str(args.get("dataset_id", "")),
+            tool_trace,
+            group_by=args.get("group_by"),
+            sort_by=args.get("sort_by"),
+            sort_order=str(args.get("sort_order", "desc")),
+            filter_column=args.get("filter_column"),
+            filter_value=args.get("filter_value"),
+            top_n=int(args.get("top_n", 5) or 5),
             page=page,
             page_size=page_size,
             from_time=from_time,
@@ -798,6 +1111,53 @@ def build_gemini_tools() -> list[Any]:
                 type=types.Type.OBJECT,
                 properties={
                     "dataset_id": dataset_id_schema,
+                    "page": page_schema,
+                    "pageSize": page_size_schema,
+                    "fromTime": from_time_schema,
+                    "toTime": to_time_schema,
+                },
+                required=["dataset_id"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="analyze_dataset",
+            description=(
+                "All-in-one schema-agnostic profiler for a registered DS2 dataset: "
+                "returns columns, numeric stats, data quality, sample rows, distinct counts "
+                "(e.g., how many unique fields, crops, years, or stations), plus optional "
+                "filtering, group-by sums/averages, and top/bottom rankings. Call this "
+                "DIRECTLY (do not call fetch_dataset first) whenever a user asks 'how many', "
+                "'how big', 'which is best/worst', 'breakdown by', or analytical questions."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "dataset_id": dataset_id_schema,
+                    "group_by": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional column name to group records by (e.g., crop, year, station, prefecture).",
+                    ),
+                    "sort_by": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional column name to rank top/bottom records by (e.g., areaStremma, yieldKg, pm25).",
+                    ),
+                    "sort_order": types.Schema(
+                        type=types.Type.STRING,
+                        description="Sort direction: 'desc' (highest/largest first) or 'asc' (lowest/smallest first).",
+                        enum=["desc", "asc"],
+                    ),
+                    "filter_column": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional column name to filter records on before summarizing.",
+                    ),
+                    "filter_value": types.Schema(
+                        type=types.Type.STRING,
+                        description="Optional case-insensitive value substring to match in filter_column.",
+                    ),
+                    "top_n": types.Schema(
+                        type=types.Type.INTEGER,
+                        description="Number of ranked rows to return (1-10, default 5).",
+                    ),
                     "page": page_schema,
                     "pageSize": page_size_schema,
                     "fromTime": from_time_schema,
