@@ -25,13 +25,15 @@ The interface is designed for daylight readability and high-density telemetry sc
 
 ---
 
-## 2. Screen Architecture (3 Main Screens)
+## 2. Screen Architecture (3 Main Views)
 
-1. **Iridescence — Welcome / Empty State** (`ChatWorkspace.jsx`)
-   - Clean onboarding view centered inside the floating workspace card (no empty Tool Trace panel cluttering the first viewport).
-   - Dynamically renders up to 3 connected DS2 Data Offers from `GET /api/datasets` plus auto-generated quick-prompt chips.
-2. **Iridescence — Active Decision Thread** (`ChatWorkspace.jsx` + `ToolTracePanel.jsx`)
-   - Renders each assistant response as a coordinated decision card:
+1. **Field Overview — Map-First Landing Command** (`FieldOverviewView.jsx`)
+   - Default landing view tailored for farmers, agronomists, and regional officers, localized dynamically across **EN**, **EL**, **SL**, and **RO** (`utils/i18n.js`).
+   - Performs a single bounded inspection scan on load (`GET /api/datasets/{id}/inspect?page=1&pageSize=25` for up to 4 offers) and caches results across tab switches (never re-polling DS2 automatically), with an explicit **Refresh Field Data** button.
+   - Displays a unified **Field & Station Geo-Map** (`GeoMapCard.jsx` via `buildOverviewGeoMap`), side-by-side **Priority Field Alerts** with one-click chat drill-down, a scannable **Connected Field Sources** ledger (health score, auto-detected top numeric readings, **Ask**, and **Inspect**), and an inline quick-ask bar.
+2. **Ask Iridescence — Decision Thread & Welcome State** (`ChatWorkspace.jsx` + `ToolTracePanel.jsx`)
+   - Empty state surfaces farmer-friendly dynamic quick prompts and connected DS2 offer cards.
+   - Active threads render each assistant response as a coordinated decision card:
      - **Narrative** (`formatMarkdownLite.jsx`)
      - **Field & Station Geo-Map** (`GeoMapCard.jsx` using Leaflet + OpenStreetMap tiles; auto-detects `lat`/`lon` columns or falls back to `region_centroid` + zone cards)
      - **Cross-Offer Comparison Matrix** (`ComparisonMatrixCard.jsx`)
@@ -39,16 +41,16 @@ The interface is designed for daylight readability and high-density telemetry sc
      - **Export & Audit Footer** (`ExportReportMenu.jsx` for Markdown, CSV, and Print/PDF + clickable `N tool calls` inspector button)
      - **Follow-Up Prompt Chips**
    - **Context-Aware Floating Right Panel (`ToolTracePanel.jsx`):** Automatically opens beside the thread when a response includes `tool_trace` entries (and can be toggled anytime from `TopControlStrip.jsx`). Displays endpoint URLs, latency, pagination metadata, Data Quality scores/flags, and a **Table | JSON** toggle.
-3. **DS2 Data Offers Catalog** (`DataOffersView.jsx`)
+3. **DS2 Data Offers Catalog & Direct Inspector** (`DataOffersView.jsx`)
    - Searchable, domain-filterable grid populated dynamically from `GET /api/datasets`.
-   - Supports multi-select comparison (`Compare N Selected in Iridescence`) and one-click **Summarize** / **Quality Audit** actions.
+   - Supports multi-select comparison (`Compare N Selected in Iridescence`), one-click **Summarize** / **Quality** actions, and a **Direct Dataset Inspector** modal powered by `GET /api/datasets/{id}/inspect` (Table/JSON toggle, `page`/`pageSize` pagination, `fromTime`/`toTime` filters, and live Data Quality flags).
 
 ---
 
 ## 3. Floating Shell & Navigation
 
-- **`FloatingSidebar.jsx`:** Detached floating sidebar on desktop (collapsible between `264px` expanded and `68px` icon rail) and slide-over drawer on mobile. Holds the Iridescence brand mark, **New Chat** button, view navigation (**Iridescence**, **DS2 Data Offers** with live count), `localStorage`-persisted **Recent Sessions** (`iridescence_sessions_v1`), and live DS2 sandbox status.
-- **`TopControlStrip.jsx`:** Floating top control bar containing the mobile menu button, active view title, **Persona** selector, **Language** selector (`EN`, `EL`, `SL`, `RO`), and **Tool Trace** toggle.
+- **`FloatingSidebar.jsx`:** Detached floating sidebar on desktop (collapsible between `264px` expanded and `68px` icon rail) and slide-over drawer on mobile. Holds the shared `BrandLogo` (automatically renders `frontend/public/logo.png` when present, falling back cleanly to the SVG leaf-drop mark), **New Chat** button, localized view navigation (**Field Overview** with live alert badge, **Ask Iridescence**, **DS2 Data Offers** with live count), `localStorage`-persisted **Recent Sessions** (`iridescence_sessions_v1`), and live DS2 sandbox status.
+- **`TopControlStrip.jsx`:** Floating top control bar containing the mobile menu button, localized active view title, **Live DS2 / Mock Mode / UI Preview** status pill, **Persona** selector, **Language** selector (`EN`, `EL`, `SL`, `RO`), and **Tool Trace** toggle.
 
 ---
 
@@ -68,17 +70,20 @@ The interface is designed for daylight readability and high-density telemetry sc
 
 | File | Responsibility |
 |---|---|
-| `frontend/src/App.jsx` | Shell state, `localStorage` session persistence, API bootstrap, preview fallback toggle |
-| `frontend/src/components/FloatingSidebar.jsx` | Collapsible floating sidebar, session list, DS2 health status |
-| `frontend/src/components/TopControlStrip.jsx` | Persona/Language selectors and Tool Trace drawer toggle |
+| `frontend/src/App.jsx` | Shell state, cached bounded overview inspection, `localStorage` session persistence, API bootstrap, preview fallback toggle |
+| `frontend/src/components/BrandLogo.jsx` | Shared brand mark loading `/logo.png` with inline SVG fallback |
+| `frontend/src/components/FieldOverviewView.jsx` | Map-first farmer landing dashboard (unified Geo-Map, priority alerts, sources ledger, quick-ask bar) |
+| `frontend/src/components/FloatingSidebar.jsx` | Collapsible floating sidebar, localized nav, alert badge, session list, DS2 health status |
+| `frontend/src/components/TopControlStrip.jsx` | Localized view heading, Live/Mock/Preview pill, Persona/Language selectors, Tool Trace toggle |
 | `frontend/src/components/ChatWorkspace.jsx` | Welcome screen, active decision thread, composer |
 | `frontend/src/components/GeoMapCard.jsx` | Leaflet + OpenStreetMap marker & centroid fallback map |
 | `frontend/src/components/ComparisonMatrixCard.jsx` | Cross-offer comparison table and proportional delta bars |
 | `frontend/src/components/ActionChecklist.jsx` | Urgency-tagged interactive field checklist |
 | `frontend/src/components/ExportReportMenu.jsx` | Markdown, CSV, and Print/PDF export menu |
 | `frontend/src/components/ToolTracePanel.jsx` | Floating DS2 Connector audit panel (Quality, Pagination, Table/JSON) |
-| `frontend/src/components/DataOffersView.jsx` | Searchable DS2 Data Offers catalog and multi-offer comparison |
-| `frontend/src/utils/deriveReplyExtras.js` | Structured visuals + schema-agnostic `tool_trace` fallback enrichment |
+| `frontend/src/components/DataOffersView.jsx` | Searchable DS2 Data Offers catalog, multi-offer comparison, and Direct Dataset Inspector modal |
+| `frontend/src/utils/i18n.js` | EN / EL / SL / RO UI chrome strings and persona-tailored overview prompt builders |
+| `frontend/src/utils/deriveReplyExtras.js` | Structured visuals, `buildOverviewGeoMap`, and schema-agnostic `tool_trace` fallback enrichment |
 | `frontend/src/utils/exportReport.js` | Client-side Markdown, CSV, and print-to-PDF generators |
 | `frontend/src/utils/formatMarkdownLite.jsx` | XSS-safe Markdown formatter for assistant replies |
-| `frontend/src/utils/previewFallback.js` | Generic synthetic preview data for backend-offline UI testing |
+| `frontend/src/utils/previewFallback.js` | Generic synthetic preview data (chat & inspect) for backend-offline UI testing |

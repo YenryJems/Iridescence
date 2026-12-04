@@ -28,6 +28,22 @@ export async function fetchDatasets() {
   return parseResponse(response);
 }
 
+export async function inspectDataset(
+  datasetId,
+  { page = 1, pageSize = 25, fromTime = '', toTime = '' } = {}
+) {
+  const params = new URLSearchParams();
+  if (page) params.set('page', String(page));
+  if (pageSize) params.set('pageSize', String(pageSize));
+  if (fromTime && fromTime.trim()) params.set('fromTime', fromTime.trim());
+  if (toTime && toTime.trim()) params.set('toTime', toTime.trim());
+
+  const query = params.toString();
+  const url = `/api/datasets/${encodeURIComponent(datasetId)}/inspect${query ? `?${query}` : ''}`;
+  const response = await fetch(url);
+  return parseResponse(response);
+}
+
 export async function sendChat({ message, language = 'en', persona = 'field_operator', history = [] }) {
   const response = await fetch('/api/chat', {
     method: 'POST',

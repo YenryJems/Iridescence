@@ -194,6 +194,97 @@ function deriveGeoMap(responseData, traces, datasets) {
   };
 }
 
+export function buildOverviewGeoMap(datasets = [], inspectedById = {}) {
+  const markers = [];
+  const fallbackZones = [];
+  let hasCentroidOnly = false;
+  let hasDetected = false;
+
+  (datasets || []).forEach((ds) => {
+    if (!ds?.id) return;
+    const inspected = inspectedById?.[ds.id] || null;
+    const summary = inspected?.summary || {};
+    const rows = Array.isArray(summary?.sample_rows) ? summary.sample_rows : [];
+    const status = inspected?.quality?.status || 'good';
+
+    let dsHadCoords = false;
+    let dsMarkerCount = 0;
+
+    rows.forEach((row, idx) => {
+      if (dsMarkerCount >= 8) return;
+      const coords = extractCoordinatesFromRow(row);
+      if (coords) {
+        dsHadCoords = true;
+        hasDetected = true;
+        dsMarkerCount += 1;
+        const excluded = new Set([coords.latKey, coords.lonKey]);
+        markers.push({
+          id: `${ds.id}-m-${idx}`,
+          label: pickRowLabel(row, `${ds.name || ds.id} #${idx + 1}`),
+          lat: coords.lat,
+          lon: coords.lon,
+          status,
+          metrics: pickRowMetrics(row, excluded),
+        });
+      }
+    });
+
+    if (!dsHadCoords && Array.isArray(ds.region_centroid) && ds.region_centroid.length === 2) {
+      const cLat = toFiniteNumber(ds.region_centroid[0]);
+      const cLon = toFiniteNumber(ds.region_centroid[1]);
+      if (cLat !== null && cLon !== null) {
+        hasCentroidOnly = true;
+        const metrics = {};
+        if (inspected?.quality?.score !== undefined) {
+          metrics.quality_score = inspected.quality.score;
+        }
+        const numStats = summary?.numeric_stats || {};
+        Object.entries(numStats)
+          .slice(0, 3)
+          .forEach(([k, stat]) => {
+            if (typeof stat?.mean === 'number') {
+              metrics[k] = Number.isInteger(stat.mean) ? stat.mean : Number(stat.mean.toFixed(2));
+            }
+          });
+        if (Object.keys(metrics).length === 0 && ds.domain) {
+          metrics.domain = ds.domain;
+        }
+        markers.push({
+          id: `${ds.id}-centroid`,
+          label: ds.name || ds.id,
+          lat: cLat,
+          lon: cLon,
+          status,
+          metrics,
+        });
+      }
+    } else if (!dsHadCoords) {
+      fallbackZones.push({
+        id: `${ds.id}-zone`,
+        label: ds.name || ds.id,
+        status,
+        metrics: {
+          ...(ds.region ? { region: ds.region } : {}),
+          ...(inspected?.quality?.score !== undefined ? { quality: `${inspected.quality.score}/100` } : {}),
+        },
+      });
+    }
+  });
+
+  if (markers.length === 0) return null;
+
+  const avgLat = markers.reduce((acc, m) => acc + m.lat, 0) / markers.length;
+  const avgLon = markers.reduce((acc, m) => acc + m.lon, 0) / markers.length;
+
+  return {
+    coordinate_source: hasCentroidOnly && !hasDetected ? 'region_centroid_fallback' : 'detected_columns',
+    center: [avgLat, avgLon],
+    zoom: markers.length > 1 ? 6 : 10,
+    markers,
+    fallback_zones: fallbackZones,
+  };
+}
+
 function formatDelta(valA, valB) {
   if (typeof valA !== 'number' || typeof valB !== 'number') return '—';
   const diff = valB - valA;

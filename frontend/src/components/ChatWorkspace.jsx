@@ -15,26 +15,7 @@ import GeoMapCard from './GeoMapCard.jsx';
 import ComparisonMatrixCard from './ComparisonMatrixCard.jsx';
 import ActionChecklist from './ActionChecklist.jsx';
 import ExportReportMenu from './ExportReportMenu.jsx';
-
-function IridescenceAvatar({ className = 'h-4 w-4' }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <path
-        d="M12 2.5C7.6 5.2 5 9.3 5 13.8C5 17.8 8.1 21 12 21C15.9 21 19 17.8 19 13.8C19 9.3 16.4 5.2 12 2.5Z"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path d="M12 7V17.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      <path
-        d="M12 12.2L15.8 9.8M12 14.8L8.2 12.4"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
+import BrandLogo from './BrandLogo.jsx';
 
 export default function ChatWorkspace({
   datasets,
@@ -59,7 +40,7 @@ export default function ChatWorkspace({
 
   const quickPrompts = useMemo(() => {
     if (!Array.isArray(datasets) || datasets.length === 0) {
-      return ['List all registered DS2 data offers'];
+      return ['List all connected DS2 farm & regional data offers'];
     }
 
     const prompts = [];
@@ -67,18 +48,18 @@ export default function ChatWorkspace({
 
     topDatasets.forEach((ds) => {
       if (ds?.name) {
-        prompts.push(`Summarize ${ds.name}`);
+        prompts.push(`What do the latest readings say for ${ds.name}?`);
       }
       if (ds?.id) {
-        prompts.push(`Check data quality of ${ds.id}`);
+        prompts.push(`Check sensor health and data quality of ${ds.id}`);
       }
     });
 
     if (datasets.length >= 2 && datasets[0]?.id && datasets[1]?.id) {
-      prompts.push(`Compare ${datasets[0].id} vs ${datasets[1].id}`);
+      prompts.push(`Compare ${datasets[0].id} vs ${datasets[1].id} side by side`);
     }
 
-    prompts.push('List all registered DS2 data offers');
+    prompts.push('List all connected DS2 data offers');
     return prompts;
   }, [datasets]);
 
@@ -105,16 +86,16 @@ export default function ChatWorkspace({
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
         {isEmpty ? (
           <div className="min-h-full flex flex-col items-center justify-center max-w-3xl mx-auto py-4">
-            <div className="h-12 w-12 rounded-2xl bg-[#E8F5EC] border border-[#C6E7D0] text-[#14532D] flex items-center justify-center mb-4">
-              <IridescenceAvatar className="h-6 w-6" />
+            <div className="h-12 w-12 rounded-2xl bg-[#E8F5EC] border border-[#C6E7D0] text-[#14532D] flex items-center justify-center mb-4 overflow-hidden p-1.5">
+              <BrandLogo className="h-6 w-6" />
             </div>
 
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F1F16] text-center">
-              Ask Iridescence about your connected DS2 data
+              Check your fields, water, and local conditions
             </h2>
             <p className="mt-2 text-sm text-[#42584B] text-center max-w-xl leading-relaxed">
-              Query live DS2 Local Catalog telemetry, inspect sensor health and anomalies, or
-              compare multiple regional offers in plain language.
+              Ask in plain language about soil moisture, weather, irrigation, or sensor health
+              across your connected DS2 data offers—no technical setup needed.
             </p>
 
             {/* Dynamic Connected Offers Preview Strip */}
@@ -241,7 +222,7 @@ export default function ChatWorkspace({
                 <div key={idx} className="space-y-2.5">
                   <div className="flex items-start gap-2.5">
                     <div className="h-8 w-8 rounded-xl bg-[#15803D] text-white flex items-center justify-center shrink-0 mt-0.5">
-                      <IridescenceAvatar className="h-4 w-4" />
+                      <BrandLogo className="h-4 w-4" />
                     </div>
 
                     <div
@@ -324,7 +305,7 @@ export default function ChatWorkspace({
             {isSending && (
               <div className="flex items-start gap-2.5">
                 <div className="h-8 w-8 rounded-xl bg-[#15803D] text-white flex items-center justify-center shrink-0">
-                  <IridescenceAvatar className="h-4 w-4" />
+                  <BrandLogo className="h-4 w-4" />
                 </div>
                 <div className="inline-flex items-center gap-2.5 rounded-2xl border border-[#C6E7D0] bg-[#E8F5EC] px-4 py-2.5 text-sm font-medium text-[#14532D]">
                   <Loader2 className="h-4 w-4 animate-spin text-[#15803D]" />
@@ -353,7 +334,7 @@ export default function ChatWorkspace({
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={isSending}
-            placeholder="Ask Iridescence about any DS2 offer..."
+            placeholder="Ask about irrigation, soil moisture, weather, or sensor health..."
             className="flex-1 resize-none rounded-xl border border-[#DCE5DE] bg-white px-3.5 py-2.5 text-sm leading-snug text-[#0F1F16] placeholder:text-[#5B7063] focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A] disabled:bg-[#F3F6F3]"
           />
           <button
