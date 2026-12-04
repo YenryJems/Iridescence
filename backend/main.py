@@ -17,6 +17,7 @@ from backend.agent.orchestrator import (
 )
 from backend.agent.tools import fetch_dataset
 from backend.config.settings import load_datasets, settings
+from backend.services.map_layers import get_map_layer_fields
 
 app = FastAPI(
     title="Iridescence Precision Agriculture API",
@@ -150,6 +151,28 @@ async def inspect_dataset(
         **result,
         "tool_trace": tool_trace,
     }
+
+
+@app.get("/api/map/fields")
+async def map_fields(
+    layer: str = Query(default="water_status"),
+    prefecture: list[str] | None = Query(default=None),
+    crop: list[str] | None = Query(default=None),
+    status: list[str] | None = Query(default=None),
+    time_window: str = Query(default="24h"),
+    year: int | None = Query(default=None, ge=2020, le=2026),
+    search: str = Query(default=""),
+) -> dict[str, Any]:
+    """Return lazily loaded, farmer-readable field markers for the interactive map filter panel."""
+    return await get_map_layer_fields(
+        layer=layer,
+        prefectures=prefecture,
+        crops=crop,
+        statuses=status,
+        time_window=time_window,
+        year=year,
+        search=search,
+    )
 
 
 @app.post("/api/chat", response_model=ChatResponse)
