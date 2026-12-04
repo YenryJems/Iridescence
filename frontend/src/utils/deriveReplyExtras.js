@@ -117,7 +117,7 @@ function pickRowMetrics(row, excludedKeys) {
 }
 
 function deriveGeoMap(responseData, traces, datasets) {
-  if (responseData?.visuals?.geo_map) {
+  if (responseData?.visuals && Object.prototype.hasOwnProperty.call(responseData.visuals, 'geo_map')) {
     return responseData.visuals.geo_map;
   }
 
@@ -294,7 +294,7 @@ function formatDelta(valA, valB) {
 }
 
 function deriveComparisonMatrix(responseData, traces) {
-  if (responseData?.visuals?.comparison_matrix) {
+  if (responseData?.visuals && Object.prototype.hasOwnProperty.call(responseData.visuals, 'comparison_matrix')) {
     return responseData.visuals.comparison_matrix;
   }
 
@@ -417,7 +417,7 @@ function deriveComparisonMatrix(responseData, traces) {
 }
 
 function deriveActionChecklist(responseData, traces) {
-  if (Array.isArray(responseData?.action_checklist) && responseData.action_checklist.length > 0) {
+  if (Array.isArray(responseData?.action_checklist)) {
     return responseData.action_checklist;
   }
 

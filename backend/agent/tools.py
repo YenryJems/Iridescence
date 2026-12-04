@@ -534,13 +534,17 @@ async def check_data_quality(
 
     quality = normalized.get("quality") or {}
     record_count = normalized.get("record_count", 0)
+    clean_samples = _sanitize_rows(normalized.get("sample_rows", []))
+    raw_vs_clean = _build_raw_vs_clean_preview(normalized.get("sample_rows", []), clean_samples)
     summary: dict[str, Any] = {
         "record_count": record_count,
         "columns": normalized.get("columns", []),
         "numeric_stats": normalized.get("numeric_stats", {}),
-        "sample_rows": _sanitize_rows(normalized.get("sample_rows", [])),
+        "sample_rows": clean_samples,
         "quality": quality,
     }
+    if raw_vs_clean is not None:
+        summary["raw_vs_clean"] = raw_vs_clean
     if pagination is not None:
         summary["pagination"] = pagination
 

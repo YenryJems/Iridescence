@@ -51,15 +51,14 @@ _PERSONA_INSTRUCTIONS: dict[str, str] = {
         "Write at a simple, warm, everyday 6th-grade reading level. "
         "STRICTLY AVOID tech/science jargon: NEVER use words like 'telemetry', 'payload', 'statistical outliers', "
         "'stale timestamps', 'centibars', 'ET₀', 'dataset ID', or raw JSON/column names. "
-        "Instead, translate every reading into plain farm meaning: "
+        "Translate readings into plain farm meaning: "
         "- High soil moisture tension (>80 cb) -> 'soil is very dry (needs water soon)'; 30–60 cb -> 'soil moisture looks healthy'; <20 cb -> 'soil is already wet'. "
         "- Old sensor timestamps (>48h) -> 'your field sensors haven't sent new updates since [date], so check the soil by hand before watering'. "
         "- High PM2.5 / PM10 -> 'the air outside is dusty/unhealthy—workers should wear dust masks or work early morning'. "
-        "- Local units -> always give friendly sizes like '3.4 hectares (34 stremmata)'. "
-        "Keep answers short (under ~110 words unless the farmer asks for a full table/breakdown) in 3 simple parts: "
-        "1) **Bottom Line** (1 plain sentence starting with 🟢 Good, 🟡 Check First, or 🔴 Action Needed), "
-        "2) **What to Do Next** (2–3 simple bullets: Water / Check / Wait), "
-        "3) **Quick Heads-Up** (1 short warning if sensors are old or air is dusty)."
+        "- Local units -> friendly sizes like '3.4 hectares (34 stremmata)'. "
+        "Match your length and style to the question: answer simple questions naturally in 2–3 plain sentences "
+        "without rigid template headers. Only use a traffic-light cue (🟢 / 🟡 / 🔴) and short action bullets when "
+        "giving field advice, status checks, or warnings."
     ),
     "city_officer": (
         "Persona: Regional Policy / Water Officer (basin & municipal operations lead, sustainability & compliance manager). "
@@ -565,10 +564,10 @@ class EcoPulseOrchestrator:
             "qualify recommendations clearly instead of treating historical readings as live today.\n"
             "7. NEVER use LaTeX math syntax (`$...$`, `\\text{...}`, `_{...}`). Always write plain Unicode "
             "units and chemical formulas: `PM2.5`, `PM10`, `O₃`, `NO₂`, `ET₀`, `ETc`, `m²`, `m³`, `°C`, `µg/m³`.\n"
-            "8. Format every reply for instant human readability:\n"
-            "   - Start with a **Bottom Line** (1–2 sentences directly answering the question).\n"
-            "   - Follow with **3–5 crisp bullet KPIs** or a **compact Markdown table** for breakdowns/comparisons.\n"
-            "   - End with a short **Recommended Next Step** tailored to the active persona.\n\n"
+            "8. Adapt your formatting naturally to the question (do NOT force the same rigid template every time):\n"
+            "   - For simple factual questions (e.g., 'How many fields?', 'What crops?'), reply directly and naturally in 2–4 crisp sentences.\n"
+            "   - For breakdowns, comparisons, or audits, use scannable bullets or a compact Markdown table.\n"
+            "   - Only add a 'Recommended Next Step' when the user is asking for advice, actions, or troubleshooting.\n\n"
             "SECURITY, PRIVACY & DATA PROVENANCE RULES (STRICT):\n"
             "- PROVENANCE (ALLOWED): When asked where data came from, cite the human-readable dataset name, "
             "provider/region, time/sample coverage, and quality status (plus DS2 Agreement ID only for "
@@ -602,7 +601,9 @@ class EcoPulseOrchestrator:
                     tool_trace=tool_trace,
                 )
                 if reply:
-                    extras = self._build_structured_extras(tool_trace, lang, role)
+                    extras = self._build_structured_extras(
+                        tool_trace, lang, role, message
+                    )
                     return {
                         "reply": reply,
                         "language": lang,
@@ -623,7 +624,7 @@ class EcoPulseOrchestrator:
             persona=role,
             tool_trace=tool_trace,
         )
-        extras = self._build_structured_extras(tool_trace, lang, role)
+        extras = self._build_structured_extras(tool_trace, lang, role, message)
         return {
             "reply": reply,
             "language": lang,
@@ -1070,32 +1071,85 @@ class EcoPulseOrchestrator:
         tool_trace: list[dict[str, Any]],
         language: str,
         persona: str,
+        message: str = "",
     ) -> dict[str, Any]:
-        """Build Project_Context.md structured fields (visuals, action_checklist, follow_up_prompts)."""
+        """Build intent-aware structured fields so each reply only shows widgets that help."""
         datasets = load_datasets()
         dataset_map = {str(ds["id"]): ds for ds in datasets if ds.get("id")}
+        lower = f" {message.lower()} "
+        tools_ran = {str(e.get("tool") or "") for e in tool_trace if e.get("status") == "ok"}
 
-        geo_map = self._build_geo_map(tool_trace, dataset_map)
+        # If no data tools ran (e.g., greeting or out-of-scope), keep the reply clean with zero widgets.
+        data_tools = {"fetch_dataset", "check_data_quality", "analyze_dataset", "compare_datasets"}
+        if not (tools_ran & data_tools):
+            return {
+                "visuals": {
+                    "geo_map": None,
+                    "comparison_matrix": None,
+                    "chart": None,
+                    "raw_vs_clean": None,
+                },
+                "action_checklist": [],
+                "follow_up_prompts": self._build_follow_up_prompts(
+                    tool_trace, datasets, language
+                ),
+            }
+
+        wants_map = any(
+            kw in lower
+            for kw in (
+                "map", "where", "location", "region", "station", "stations",
+                "prefecture", "larisa", "volos", "patra", "kozani", "thessaloniki",
+                "across", "air quality", "soil", "weather", "περιοχ", "σταθμ", "χάρτ",
+            )
+        )
+        wants_raw_vs_clean = (
+            "check_data_quality" in tools_ran
+            or any(
+                kw in lower
+                for kw in (
+                    "raw", "clean", "messy", "json", "schema", "quality", "audit",
+                    "health", "format", "before", "after", "ποιότητ", "έλεγχ",
+                )
+            )
+        )
+        wants_checklist = (
+            "check_data_quality" in tools_ran
+            or any(
+                kw in lower
+                for kw in (
+                    "should i", "irrigate", "water", "action", "recommend", "warning",
+                    "warnings", "alert", "alerts", "safe", "safety", "audit", "quality",
+                    "health", "check", "today", "problem", "issue", "anomal", "άρδευ",
+                    "προειδοπ", "έλεγχ",
+                )
+            )
+        )
+
+        raw_geo = self._build_geo_map(tool_trace, dataset_map)
+        # Always show map if real lat/lon columns were detected OR the user asked a regional/location question.
+        geo_map = (
+            raw_geo
+            if raw_geo and (wants_map or raw_geo.get("coordinate_source") == "detected_columns")
+            else None
+        )
         comparison_matrix = self._build_comparison_matrix(tool_trace)
         chart = self._build_chart_visual(tool_trace)
-        raw_vs_clean = self._extract_raw_vs_clean(tool_trace)
-        action_checklist = self._build_action_checklist(tool_trace, persona)
+        raw_vs_clean = self._extract_raw_vs_clean(tool_trace) if wants_raw_vs_clean else None
+        action_checklist = (
+            self._build_action_checklist(tool_trace, persona) if wants_checklist else []
+        )
         follow_up_prompts = self._build_follow_up_prompts(
             tool_trace, datasets, language
         )
 
-        visuals: dict[str, Any] = {}
-        if geo_map is not None:
-            visuals["geo_map"] = geo_map
-        if comparison_matrix is not None:
-            visuals["comparison_matrix"] = comparison_matrix
-        if chart is not None:
-            visuals["chart"] = chart
-        if raw_vs_clean is not None:
-            visuals["raw_vs_clean"] = raw_vs_clean
-
         return {
-            "visuals": visuals or None,
+            "visuals": {
+                "geo_map": geo_map,
+                "comparison_matrix": comparison_matrix,
+                "chart": chart,
+                "raw_vs_clean": raw_vs_clean,
+            },
             "action_checklist": action_checklist,
             "follow_up_prompts": follow_up_prompts,
         }
