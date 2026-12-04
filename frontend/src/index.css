@@ -9,7 +9,7 @@
   body,
   #root {
     height: 100%;
-    background-color: #F3F6F3;
+    background-color: #FFFFFF;
     color: #0F1F16;
     font-family: 'Figtree', system-ui, -apple-system, sans-serif;
     font-size: 16px;
@@ -32,6 +32,16 @@
     outline: 2px solid #16A34A;
     outline-offset: 2px;
   }
+}
+
+/* Subtle emerald/forest ambient radial glow behind centered welcome hero */
+.iridescence-ambient-glow {
+  background-image: radial-gradient(
+    ellipse 68% 52% at 50% 42%,
+    rgba(22, 163, 74, 0.09) 0%,
+    rgba(20, 83, 45, 0.03) 42%,
+    transparent 72%
+  );
 }
 
 /* Custom green-tinted scrollbars */

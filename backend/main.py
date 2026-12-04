@@ -51,13 +51,14 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
     language: Literal["en", "el", "sl", "ro"] = "en"
     persona: Literal[
+        "general",
         "farmer",
         "agronomist",
         "regional_officer",
         "field_operator",
         "city_officer",
         "analyst",
-    ] = "farmer"
+    ] = "general"
     history: list[ChatHistoryItem] | None = None
 
     @field_validator("message")
