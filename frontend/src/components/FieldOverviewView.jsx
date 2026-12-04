@@ -8,8 +8,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
-import GeoMapCard from './GeoMapCard.jsx';
-import { buildOverviewGeoMap } from '../utils/deriveReplyExtras.js';
+import FarmFilterMap from './FarmFilterMap.jsx';
 import { getUiStrings } from '../utils/i18n.js';
 
 function cleanDatasetName(ds) {
@@ -71,11 +70,6 @@ export default function FieldOverviewView({
   const t = useMemo(() => getUiStrings(language), [language]);
   const isScanning = inspectingIds && inspectingIds.size > 0;
 
-  const overviewGeoMap = useMemo(
-    () => buildOverviewGeoMap(datasets, inspectedById),
-    [datasets, inspectedById]
-  );
-
   return (
     <section className="h-full overflow-y-auto bg-white">
       <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6 space-y-7">
@@ -106,23 +100,8 @@ export default function FieldOverviewView({
           </div>
         ) : (
           <>
-            {/* Full-Width Interactive Field Map */}
-            {overviewGeoMap ? (
-              <GeoMapCard
-                geoMap={overviewGeoMap}
-                title={t.mapTitle}
-                heightClass="h-[320px] sm:h-[360px]"
-                showFallbackZones={false}
-                language={language}
-              />
-            ) : (
-              <div className="rounded-2xl border border-[#E3EAE5] bg-[#F4F7F5]/50 p-6 h-[280px] flex flex-col items-center justify-center text-center">
-                <MapPin className="h-7 w-7 text-[#15803D] mb-2 opacity-80" />
-                <p className="text-sm text-[#42584B] max-w-sm leading-relaxed">
-                  {t.noGeoData}
-                </p>
-              </div>
-            )}
+            {/* Full-Width Interactive Field Map with Filter Panel */}
+            <FarmFilterMap title={t.mapTitle} />
 
             {/* Simple Field Status Cards */}
             <div className="space-y-3">

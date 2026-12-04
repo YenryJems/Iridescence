@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
+  Check,
   CheckCircle2,
   Compass,
+  Copy,
   Droplets,
   FileSearch,
   Loader2,
   Mic,
   MicOff,
+  RotateCcw,
   Sprout,
   Wind,
 } from 'lucide-react';
@@ -33,6 +36,92 @@ const SUGGESTION_ICONS = {
   wind: Wind,
   compass: Compass,
 };
+
+function getPromptAwareLoadingSteps(promptText, fallbackSteps) {
+  const q = String(promptText || '').trim().toLowerCase();
+  if (!q) return fallbackSteps;
+
+  const isIrrigation = /\b(water|irrigat|moisture|drought|dry|sprinkler|drip)\b/i.test(q);
+  if (isIrrigation) {
+    return [
+      'Checking moisture & irrigation data…',
+      'Evaluating water demand…',
+      'Preparing watering guidance…',
+    ];
+  }
+
+  const isWeatherOrAir = /\b(weather|rain|temp|wind|humid|air|pm2|pm10|ozone|aqi|station|forecast)\b/i.test(q);
+  if (isWeatherOrAir) {
+    return [
+      'Fetching weather & air quality stations…',
+      'Analyzing environmental readings…',
+      'Summarizing the latest conditions…',
+    ];
+  }
+
+  const isYieldOrCompare = /\b(yield|crop|harvest|compare|comparison|chart|graph|map|region|prefecture|trend|rank|top)\b/i.test(q);
+  if (isYieldOrCompare) {
+    return [
+      'Querying connected DS2 datasets…',
+      'Comparing metrics & regional trends…',
+      'Building your summary…',
+    ];
+  }
+
+  const isFarmOrData = /\b(farm|field|soil|sensor|alert|dataset|offer|ds2|data|reading|anomaly|missing|health)\b/i.test(q);
+  if (isFarmOrData) {
+    return fallbackSteps;
+  }
+
+  return [
+    'Understanding your question…',
+    'Thinking through the details…',
+    'Writing a clear response…',
+  ];
+}
+
+function TypewriterReply({ text, animate, onDone }) {
+  const [visibleLen, setVisibleLen] = useState(animate ? 0 : text.length);
+
+  useEffect(() => {
+    if (!animate) {
+      setVisibleLen(text.length);
+      return undefined;
+    }
+    setVisibleLen(0);
+    if (!text) {
+      onDone?.();
+      return undefined;
+    }
+
+    // Adaptive chunk size so short replies feel natural and long ones finish in ~2s
+    const chunkSize = Math.max(4, Math.ceil(text.length / 90));
+    const timer = setInterval(() => {
+      setVisibleLen((prev) => {
+        const next = Math.min(text.length, prev + chunkSize);
+        if (next >= text.length) {
+          clearInterval(timer);
+          onDone?.();
+        }
+        return next;
+      });
+    }, 18);
+
+    return () => clearInterval(timer);
+  }, [text, animate]);
+
+  const displayed = animate ? text.slice(0, visibleLen) : text;
+  const isTyping = animate && visibleLen < text.length;
+
+  return (
+    <div className="relative">
+      <FormattedReplyText text={displayed} />
+      {isTyping && (
+        <span className="inline-block w-1.5 h-4 ml-0.5 align-middle bg-[#15803D] animate-pulse rounded-sm" />
+      )}
+    </div>
+  );
+}
 
 function ComposerPill({
   input,
@@ -118,13 +207,52 @@ export default function ChatWorkspace({
   const [input, setInput] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
+  const [copiedIdx, setCopiedIdx] = useState(null);
+  const [streamingIdx, setStreamingIdx] = useState(null);
+  const prevMsgCountRef = useRef(messages.length);
   const messagesEndRef = useRef(null);
   const recognitionRef = useRef(null);
 
+  useEffect(() => {
+    const prevCount = prevMsgCountRef.current;
+    if (messages.length > prevCount) {
+      const lastIdx = messages.length - 1;
+      if (messages[lastIdx]?.role === 'assistant') {
+        setStreamingIdx(lastIdx);
+      }
+    } else if (messages.length < prevCount) {
+      setStreamingIdx(null);
+    }
+    prevMsgCountRef.current = messages.length;
+  }, [messages.length]);
+
+  const handleCopyResponse = async (text, idx) => {
+    try {
+      await navigator.clipboard.writeText(text || '');
+      setCopiedIdx(idx);
+      setTimeout(() => {
+        setCopiedIdx((prev) => (prev === idx ? null : prev));
+      }, 1800);
+    } catch {
+      // Clipboard API unavailable
+    }
+  };
+
   const t = useMemo(() => getUiStrings(language), [language]);
+  const activePromptText = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i]?.role === 'user') return messages[i].content || '';
+    }
+    return '';
+  }, [messages]);
   const loadingSteps = useMemo(
-    () => [t.loadingStep1, t.loadingStep2, t.loadingStep3],
-    [t]
+    () =>
+      getPromptAwareLoadingSteps(activePromptText, [
+        t.loadingStep1,
+        t.loadingStep2,
+        t.loadingStep3,
+      ]),
+    [activePromptText, t]
   );
   const suggestions = useMemo(
     () => buildDynamicFarmSuggestions(language, datasets),
@@ -297,6 +425,14 @@ export default function ChatWorkspace({
             const followUps = Array.isArray(msg?.follow_up_prompts)
               ? msg.follow_up_prompts
               : [];
+            let promptToRedo = null;
+            for (let i = idx - 1; i >= 0; i -= 1) {
+              if (messages[i]?.role === 'user' && messages[i]?.content) {
+                promptToRedo = messages[i].content;
+                break;
+              }
+            }
+            const isCopied = copiedIdx === idx;
 
             return (
               <div key={idx} className="space-y-3">
@@ -307,7 +443,13 @@ export default function ChatWorkspace({
 
                   <div className="flex-1 min-w-0 space-y-4">
                     {/* Borderless Editorial Narrative */}
-                    <FormattedReplyText text={msg.content} />
+                    <TypewriterReply
+                      text={msg.content || ''}
+                      animate={streamingIdx === idx}
+                      onDone={() =>
+                        setStreamingIdx((prev) => (prev === idx ? null : prev))
+                      }
+                    />
 
                     {chartVisual && <InlineChartCard chart={chartVisual} />}
                     {geoMap && <GeoMapCard geoMap={geoMap} language={language} />}
@@ -318,6 +460,37 @@ export default function ChatWorkspace({
 
                     {/* Quiet Audit & Export Footer */}
                     <div className="pt-1 flex flex-wrap items-center gap-2 text-xs text-[#5B7063]">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyResponse(msg.content, idx)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                          isCopied
+                            ? 'bg-[#E8F5EC] text-[#14532D]'
+                            : 'text-[#5B7063] hover:text-[#14532D] hover:bg-[#F4F7F5]'
+                        }`}
+                        title="Copy response"
+                      >
+                        {isCopied ? (
+                          <Check className="h-3.5 w-3.5 text-[#15803D]" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{isCopied ? 'Copied' : 'Copy'}</span>
+                      </button>
+
+                      {promptToRedo && (
+                        <button
+                          type="button"
+                          disabled={isSending}
+                          onClick={() => onSendMessage(promptToRedo)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium text-[#5B7063] hover:text-[#14532D] hover:bg-[#F4F7F5] transition-colors disabled:opacity-50"
+                          title="Redo prompt"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>Redo</span>
+                        </button>
+                      )}
+
                       <ExportReportMenu message={msg} meta={{ language }} />
 
                       {hasSources && (

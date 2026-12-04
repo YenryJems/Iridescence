@@ -44,6 +44,22 @@ export async function inspectDataset(
   return parseResponse(response);
 }
 
+export async function fetchMapFields({
+  layer = 'water_status',
+  timeWindow = '24h',
+  year = 2024,
+} = {}) {
+  const params = new URLSearchParams();
+  params.set('layer', layer);
+  if (layer === 'yield' || layer === 'irrigation_use') {
+    params.set('year', String(year));
+  } else {
+    params.set('time_window', timeWindow);
+  }
+  const response = await fetch(`/api/map/fields?${params.toString()}`);
+  return parseResponse(response);
+}
+
 export async function sendChat({ message, language = 'en', persona = 'general', history = [] }) {
   const response = await fetch('/api/chat', {
     method: 'POST',

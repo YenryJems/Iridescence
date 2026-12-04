@@ -68,6 +68,7 @@ export default function GeoMapCard({
       zoom,
       scrollWheelZoom: false,
       attributionControl: true,
+      maxBoundsViscosity: 1.0,
     });
     mapInstanceRef.current = map;
 
@@ -129,7 +130,21 @@ export default function GeoMapCard({
     });
 
     if (bounds.length > 1) {
-      map.fitBounds(bounds, { padding: [28, 28], maxZoom: 13 });
+      const dataBounds = L.latLngBounds(bounds);
+      map.fitBounds(dataBounds, { padding: [24, 24], maxZoom: 13 });
+      const lockedBounds = dataBounds.pad(0.2);
+      map.setMaxBounds(lockedBounds);
+      map.setMinZoom(Math.max(map.getZoom(), 6));
+    } else if (bounds.length === 1) {
+      const [lat, lon] = bounds[0];
+      const focusZoom = Math.max(zoom, 10);
+      map.setView([lat, lon], focusZoom);
+      const lockedBounds = L.latLngBounds([
+        [lat - 0.25, lon - 0.25],
+        [lat + 0.25, lon + 0.25],
+      ]);
+      map.setMaxBounds(lockedBounds);
+      map.setMinZoom(Math.max(focusZoom - 1, 8));
     }
 
     const resizeObserver = new ResizeObserver(() => {
