@@ -17,6 +17,9 @@ import {
 import { FormattedReplyText } from '../utils/formatMarkdownLite.jsx';
 import { buildDynamicFarmSuggestions, getUiStrings } from '../utils/i18n.js';
 import GeoMapCard from './GeoMapCard.jsx';
+import FarmFilterMap from './FarmFilterMap.jsx';
+import QuickMetricsStrip from './QuickMetricsStrip.jsx';
+import RankedFieldsCard from './RankedFieldsCard.jsx';
 import ComparisonMatrixCard from './ComparisonMatrixCard.jsx';
 import InlineChartCard from './InlineChartCard.jsx';
 import ActionChecklist from './ActionChecklist.jsx';
@@ -247,12 +250,14 @@ export default function ChatWorkspace({
   }, [messages]);
   const loadingSteps = useMemo(
     () =>
-      getPromptAwareLoadingSteps(activePromptText, [
-        t.loadingStep1,
-        t.loadingStep2,
-        t.loadingStep3,
-      ]),
-    [activePromptText, t]
+      language && language !== 'en'
+        ? [t.loadingStep1, t.loadingStep2, t.loadingStep3]
+        : getPromptAwareLoadingSteps(activePromptText, [
+            t.loadingStep1,
+            t.loadingStep2,
+            t.loadingStep3,
+          ]),
+    [activePromptText, language, t]
   );
   const suggestions = useMemo(
     () => buildDynamicFarmSuggestions(language, datasets),
@@ -451,8 +456,29 @@ export default function ChatWorkspace({
                       }
                     />
 
-                    {chartVisual && <InlineChartCard chart={chartVisual} />}
-                    {geoMap && <GeoMapCard geoMap={geoMap} language={language} />}
+                    {Array.isArray(msg?.visuals?.kpi_cards) && msg.visuals.kpi_cards.length > 0 && (
+                      <QuickMetricsStrip cards={msg.visuals.kpi_cards} />
+                    )}
+                    {chartVisual && <InlineChartCard chart={chartVisual} language={language} />}
+                    {msg?.visuals?.ranked_list && (
+                      <RankedFieldsCard
+                        rankedList={msg.visuals.ranked_list}
+                        onAskItem={(prompt) => onSendMessage(prompt)}
+                      />
+                    )}
+                    {msg?.visuals?.farm_map ? (
+                      <FarmFilterMap
+                        compact
+                        language={language}
+                        title={msg.visuals.farm_map.title || t.mapTitle}
+                        initialLayer={msg.visuals.farm_map.layer || 'water_status'}
+                        initialStatuses={msg.visuals.farm_map.statuses || []}
+                        initialPrefectures={msg.visuals.farm_map.prefectures || []}
+                        initialCrops={msg.visuals.farm_map.crops || []}
+                      />
+                    ) : (
+                      geoMap && <GeoMapCard geoMap={geoMap} language={language} />
+                    )}
                     {comparisonMatrix && <ComparisonMatrixCard matrix={comparisonMatrix} />}
                     {actionChecklist.length > 0 && (
                       <ActionChecklist items={actionChecklist} language={language} />
@@ -475,7 +501,7 @@ export default function ChatWorkspace({
                         ) : (
                           <Copy className="h-3.5 w-3.5" />
                         )}
-                        <span>{isCopied ? 'Copied' : 'Copy'}</span>
+                        <span>{isCopied ? t.copied : t.copy}</span>
                       </button>
 
                       {promptToRedo && (
@@ -484,10 +510,10 @@ export default function ChatWorkspace({
                           disabled={isSending}
                           onClick={() => onSendMessage(promptToRedo)}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium text-[#5B7063] hover:text-[#14532D] hover:bg-[#F4F7F5] transition-colors disabled:opacity-50"
-                          title="Redo prompt"
+                          title={t.redo}
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          <span>Redo</span>
+                          <span>{t.redo}</span>
                         </button>
                       )}
 
@@ -514,23 +540,6 @@ export default function ChatWorkspace({
                         </button>
                       )}
                     </div>
-
-                    {/* Follow-up Suggestion Chips */}
-                    {followUps.length > 0 && (
-                      <div className="pt-1 flex flex-wrap gap-1.5">
-                        {followUps.map((chip) => (
-                          <button
-                            key={chip}
-                            type="button"
-                            disabled={isSending}
-                            onClick={() => onSendMessage(chip)}
-                            className="text-left text-[13.5px] font-medium px-3.5 py-1.5 rounded-full bg-[#F4F7F5] hover:bg-[#E8F5EC] text-[#42584B] hover:text-[#14532D] transition-colors disabled:opacity-50 leading-snug"
-                          >
-                            {chip}
-                          </button>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
@@ -538,34 +547,13 @@ export default function ChatWorkspace({
           })}
 
           {isSending && (
-            <div className="flex items-start gap-3.5">
-              <div className="h-7 w-7 rounded-xl bg-[#15803D] text-white flex items-center justify-center shrink-0 mt-0.5">
+            <div className="flex items-center gap-3">
+              <div className="h-7 w-7 rounded-xl bg-[#15803D] text-white flex items-center justify-center shrink-0">
                 <BrandLogo className="h-4 w-4" />
               </div>
-              <div className="space-y-1.5 py-1">
-                {loadingSteps.map((label, sIdx) => {
-                  const isDone = sIdx < loadingStep;
-                  const isActive = sIdx === loadingStep;
-                  return (
-                    <div
-                      key={label}
-                      className={`flex items-center gap-2 text-sm transition-opacity ${
-                        isDone || isActive
-                          ? 'text-[#14532D] font-medium opacity-100'
-                          : 'text-[#5B7063] opacity-50'
-                      }`}
-                    >
-                      {isDone ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-[#15803D] shrink-0" />
-                      ) : isActive ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#15803D] shrink-0" />
-                      ) : (
-                        <span className="h-3.5 w-3.5 rounded-full border border-[#B9C9BD] shrink-0" />
-                      )}
-                      <span>{label}</span>
-                    </div>
-                  );
-                })}
+              <div className="flex items-center gap-2 text-sm font-medium text-[#14532D]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#15803D] shrink-0" />
+                <span>{loadingSteps[loadingStep] || loadingSteps[0]}</span>
               </div>
             </div>
           )}

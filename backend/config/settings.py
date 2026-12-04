@@ -73,9 +73,12 @@ class Settings:
 
     def __init__(self) -> None:
         self.GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+        self.GEMINI_FALLBACK_API_KEY: str = os.getenv(
+            "GEMINI_FALLBACK_API_KEY", ""
+        ).strip()
         self.GEMINI_MODEL: str = (
-            os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip()
-            or "gemini-4-hydrogen"
+            os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+            or "gemini-3.5-flash-lite"
         )
         self.DS2_CONNECTOR_BASE_URL: str = (
             os.getenv(
@@ -98,10 +101,18 @@ class Settings:
             os.getenv("CORS_ORIGINS")
         )
 
+    def get_gemini_api_keys(self) -> list[str]:
+        """Return ordered non-placeholder Gemini API keys (primary first, then fallback)."""
+        keys: list[str] = []
+        for raw in (self.GEMINI_API_KEY, self.GEMINI_FALLBACK_API_KEY):
+            cleaned = (raw or "").strip()
+            if cleaned and cleaned.lower() not in _PLACEHOLDER_KEYS and cleaned not in keys:
+                keys.append(cleaned)
+        return keys
+
     def is_llm_configured(self) -> bool:
-        """Return True when a non-placeholder Gemini API key is configured."""
-        key = self.GEMINI_API_KEY.strip()
-        return bool(key) and key.lower() not in _PLACEHOLDER_KEYS
+        """Return True when at least one non-placeholder Gemini API key is configured."""
+        return bool(self.get_gemini_api_keys())
 
 
 settings = Settings()

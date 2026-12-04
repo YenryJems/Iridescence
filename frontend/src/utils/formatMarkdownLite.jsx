@@ -5,7 +5,7 @@ import React from 'react';
 
 function renderInline(text, keyPrefix) {
   const parts = [];
-  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
   let lastIndex = 0;
   let match;
   let tokenIdx = 0;
@@ -20,6 +20,12 @@ function renderInline(text, keyPrefix) {
         <strong key={`${keyPrefix}-b-${tokenIdx}`} className="font-semibold text-[#0F1F16]">
           {token.slice(2, -2)}
         </strong>
+      );
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      parts.push(
+        <em key={`${keyPrefix}-i-${tokenIdx}`} className="italic text-[#14532D]">
+          {token.slice(1, -1)}
+        </em>
       );
     } else if (token.startsWith('`') && token.endsWith('`')) {
       parts.push(

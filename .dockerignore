@@ -1,0 +1,34 @@
+# Secrets & local environment (NEVER bake into Docker image)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+backend/.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Frontend build & dependencies (rebuilt cleanly in multi-stage Dockerfile)
+frontend/node_modules/
+frontend/dist/
+node_modules/
+
+# Git, docs, deployment charts, and local scratch
+.git/
+.gitignore
+.vscode/
+.idea/
+deploy/
+docs/
+hacka context/
+agent/
+*.tar
+*.zip

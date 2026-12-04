@@ -1,0 +1,10 @@
+# Iridescence FluxCD HelmRelease values (no secrets committed!)
+# Secret environment variables (GEMINI_API_KEY, GEMINI_FALLBACK_API_KEY, and the 4 DS2_TOKEN_GREEK_* offer tokens)
+# are supplied privately to DS2 mentors for deployment-time injection into iridescencecomponent1.config.
+iridescencecomponent1:
+  config:
+    USE_MOCK_DATA: "false"
+    GEMINI_MODEL: "gemini-3.5-flash-lite"
+    DS2_CONNECTOR_BASE_URL: "https://localcatalogbackend.hackathon.ds2.icelab.cloud/validator-api"
+    REQUEST_TIMEOUT_SECONDS: "20"
+    CORS_ORIGINS: "https://iridescencecomponent1.hackathon.ds2.icelab.cloud,http://localhost:8000"

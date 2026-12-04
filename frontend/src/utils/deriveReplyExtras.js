@@ -507,6 +507,11 @@ export function enrichAssistantMessage(responseData, datasets = []) {
     tool_trace: traces,
     visuals: {
       geo_map: geoMap,
+      farm_map: responseData?.visuals?.farm_map || null,
+      kpi_cards: Array.isArray(responseData?.visuals?.kpi_cards)
+        ? responseData.visuals.kpi_cards
+        : [],
+      ranked_list: responseData?.visuals?.ranked_list || null,
       comparison_matrix: comparisonMatrix,
       chart: responseData?.visuals?.chart || null,
       raw_vs_clean: responseData?.visuals?.raw_vs_clean || null,

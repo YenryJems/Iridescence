@@ -10,6 +10,7 @@ import {
   GitCompareArrows,
   Loader2,
   MapPin,
+  Plus,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -18,7 +19,8 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import { inspectDataset } from '../api.js';
+import { createDataset, inspectDataset } from '../api.js';
+import { getUiStrings } from '../utils/i18n.js';
 import { buildPreviewInspectResponse } from '../utils/previewFallback.js';
 
 function formatInspectCell(value) {
@@ -33,15 +35,59 @@ function formatInspectCell(value) {
 export default function DataOffersView({
   datasets,
   datasetsLoading,
+  language = 'en',
   onRunPromptInChat,
+  onDatasetsUpdated = null,
   previewMode = false,
   initialInspectId = null,
   onClearInitialInspect,
   onClose = null,
 }) {
+  const t = useMemo(() => getUiStrings(language), [language]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDomain, setSelectedDomain] = useState('all');
   const [selectedIds, setSelectedIds] = useState([]);
+
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [addForm, setAddForm] = useState({
+    name: '',
+    region: '',
+    domain: 'agriculture',
+    endpoint_url: '',
+    agreement_id: '',
+    auth_token: '',
+    description: '',
+  });
+  const [addSaving, setAddSaving] = useState(false);
+  const [addError, setAddError] = useState('');
+
+  const handleAddDataset = async (e) => {
+    e.preventDefault();
+    if (!addForm.name.trim() || !addForm.endpoint_url.trim()) {
+      setAddError('Name and Endpoint URL are required.');
+      return;
+    }
+    setAddSaving(true);
+    setAddError('');
+    try {
+      await createDataset(addForm);
+      setAddForm({
+        name: '',
+        region: '',
+        domain: 'agriculture',
+        endpoint_url: '',
+        agreement_id: '',
+        auth_token: '',
+        description: '',
+      });
+      setShowAddForm(false);
+      if (onDatasetsUpdated) await onDatasetsUpdated();
+    } catch (err) {
+      setAddError(err?.message || 'Failed to add dataset.');
+    } finally {
+      setAddSaving(false);
+    }
+  };
 
   const [inspectTarget, setInspectTarget] = useState(null);
   const [inspectPage, setInspectPage] = useState(1);
@@ -151,14 +197,25 @@ export default function DataOffersView({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-[#0F1F16]">
-              Connected Farm &amp; Environmental Data Sources
+              {t.sourcesModalTitle}
             </h2>
             <p className="text-xs text-[#42584B] mt-0.5">
-              Select sources to summarize, check data health, or compare in Iridescence.
+              {t.sourcesModalSubtitle}
             </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {!previewMode && (
+              <button
+                type="button"
+                onClick={() => setShowAddForm((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#C6E7D0] bg-[#E8F5EC] hover:bg-[#D4EEDB] text-[#14532D] text-xs font-semibold transition-colors shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{showAddForm ? t.cancelWord : t.addSource}</span>
+              </button>
+            )}
+
             {selectedIds.length >= 2 && (
               <button
                 type="button"
@@ -228,6 +285,78 @@ export default function DataOffersView({
         </div>
       </div>
 
+      {/* Dynamic Add Dataset Form */}
+      {showAddForm && (
+        <form
+          onSubmit={handleAddDataset}
+          className="shrink-0 px-5 py-4 border-b border-[#DCE5DE] bg-[#F7FAF7] space-y-3"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-[#0F1F16]">Connect New DS2 Data Offer</h3>
+            <span className="text-[11px] text-[#5B7063]">
+              Saved dynamically to registry (tokens stay in memory, never written to JSON)
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="text"
+              required
+              value={addForm.name}
+              onChange={(e) => setAddForm((f) => ({ ...f, name: e.target.value }))}
+              placeholder="Dataset name (e.g., MOMS Traffic Count)"
+              className="rounded-lg border border-[#DCE5DE] bg-white px-3 py-2 text-xs text-[#0F1F16] focus:outline-none focus:border-[#15803D]"
+            />
+            <input
+              type="text"
+              value={addForm.region}
+              onChange={(e) => setAddForm((f) => ({ ...f, region: e.target.value }))}
+              placeholder="Region (e.g., Murska Sobota, SI)"
+              className="rounded-lg border border-[#DCE5DE] bg-white px-3 py-2 text-xs text-[#0F1F16] focus:outline-none focus:border-[#15803D]"
+            />
+            <input
+              type="text"
+              value={addForm.domain}
+              onChange={(e) => setAddForm((f) => ({ ...f, domain: e.target.value }))}
+              placeholder="Domain (agriculture, water, environment…)"
+              className="rounded-lg border border-[#DCE5DE] bg-white px-3 py-2 text-xs text-[#0F1F16] focus:outline-none focus:border-[#15803D]"
+            />
+            <input
+              type="url"
+              required
+              value={addForm.endpoint_url}
+              onChange={(e) => setAddForm((f) => ({ ...f, endpoint_url: e.target.value }))}
+              placeholder="DS2 Endpoint URL (https://…/api/public)"
+              className="sm:col-span-2 rounded-lg border border-[#DCE5DE] bg-white px-3 py-2 text-xs text-[#0F1F16] focus:outline-none focus:border-[#15803D]"
+            />
+            <input
+              type="password"
+              value={addForm.auth_token}
+              onChange={(e) => setAddForm((f) => ({ ...f, auth_token: e.target.value }))}
+              placeholder="Authorization token (optional)"
+              className="rounded-lg border border-[#DCE5DE] bg-white px-3 py-2 text-xs text-[#0F1F16] focus:outline-none focus:border-[#15803D]"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <input
+              type="text"
+              value={addForm.description}
+              onChange={(e) => setAddForm((f) => ({ ...f, description: e.target.value }))}
+              placeholder="Short description of what this dataset measures…"
+              className="flex-1 min-w-[220px] rounded-lg border border-[#DCE5DE] bg-white px-3 py-2 text-xs text-[#0F1F16] focus:outline-none focus:border-[#15803D]"
+            />
+            <button
+              type="submit"
+              disabled={addSaving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold transition-colors disabled:opacity-50"
+            >
+              {addSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+              <span>{addSaving ? 'Adding…' : 'Save & Connect'}</span>
+            </button>
+          </div>
+          {addError && <p className="text-xs text-[#BE123C] font-medium">{addError}</p>}
+        </form>
+      )}
+
       {/* Offers Grid */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#F3F6F3]/40">
         {datasetsLoading ? (
@@ -244,7 +373,7 @@ export default function DataOffersView({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredDatasets.map((ds) => {
               const isChecked = selectedIds.includes(ds.id);
               const endpointDisplay = ds.endpoint_url || ds.endpoint_path || '—';
@@ -252,17 +381,33 @@ export default function DataOffersView({
               return (
                 <article
                   key={ds.id}
-                  className={`flex flex-col rounded-2xl border bg-white p-4 transition-colors shadow-float-sm ${
+                  className={`flex flex-col rounded-2xl border bg-white p-5 transition-all shadow-float-sm hover:border-[#C6E7D0] ${
                     isChecked ? 'border-[#16A34A] ring-2 ring-[#E8F5EC]' : 'border-[#DCE5DE]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-[#0F1F16] leading-snug">
+                      <h3 className="text-[15px] font-bold text-[#0F1F16] leading-snug">
                         {ds.name || ds.id}
                       </h3>
-                      <div className="mt-1 font-mono text-[11px] text-[#5B7063] truncate">
-                        {ds.id}
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                        {ds.domain && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E8F5EC] text-[#14532D] border border-[#C6E7D0] font-semibold capitalize">
+                            <Tag className="h-3 w-3 text-[#15803D]" />
+                            {ds.domain}
+                          </span>
+                        )}
+                        {ds.region && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F7FAF7] text-[#42584B] border border-[#DCE5DE]">
+                            <MapPin className="h-3 w-3 text-[#15803D] shrink-0" />
+                            <span className="truncate max-w-[260px]">{ds.region}</span>
+                          </span>
+                        )}
+                        {ds.is_placeholder && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] font-medium">
+                            Sample
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -280,37 +425,18 @@ export default function DataOffersView({
                     </button>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
-                    {ds.domain && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E8F5EC] text-[#14532D] border border-[#C6E7D0] font-semibold">
-                        <Tag className="h-2.5 w-2.5 text-[#15803D]" />
-                        {ds.domain}
-                      </span>
-                    )}
-                    {ds.region && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F7FAF7] text-[#42584B] border border-[#DCE5DE]">
-                        <MapPin className="h-2.5 w-2.5 text-[#15803D]" />
-                        {ds.region}
-                      </span>
-                    )}
-                    {ds.is_placeholder && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] font-medium">
-                        Placeholder
-                      </span>
-                    )}
-                  </div>
-
                   {ds.description && (
-                    <p className="mt-3 text-xs text-[#42584B] leading-relaxed line-clamp-3 flex-1">
+                    <p className="mt-3 text-[13px] text-[#42584B] leading-relaxed line-clamp-3 flex-1">
                       {ds.description}
                     </p>
                   )}
 
-                  <details className="mt-3 pt-2.5 border-t border-[#DCE5DE] text-[11px] text-[#5B7063]">
+                  <details className="mt-3 pt-2.5 border-t border-[#F0F4F1] text-xs text-[#5B7063]">
                     <summary className="cursor-pointer select-none font-medium text-[#42584B] hover:text-[#14532D]">
                       Technical connection details
                     </summary>
-                    <div className="mt-2 space-y-1.5">
+                    <div className="mt-2 space-y-1.5 text-[11px]">
+                      <div className="font-mono text-[#5B7063] truncate">ID: {ds.id}</div>
                       <div className="font-mono text-[#14532D] bg-[#F7FAF7] border border-[#DCE5DE] rounded-lg px-2.5 py-1.5 truncate" title={endpointDisplay}>
                         {endpointDisplay}
                       </div>
@@ -322,25 +448,25 @@ export default function DataOffersView({
                     </div>
                   </details>
 
-                  <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                  <div className="mt-4 pt-3 border-t border-[#F0F4F1] grid grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() =>
                         onRunPromptInChat(`What do the latest readings say for ${ds.name || ds.id}?`)
                       }
-                      className="flex-1 min-w-[110px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold transition-colors"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      <span>Summarize</span>
+                      <span>{t.summarizeBtn}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => onRunPromptInChat(`Check data quality of ${ds.id}`)}
-                      className="flex-1 min-w-[110px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F7FAF7] hover:bg-[#E8F5EC] text-[#14532D] border border-[#DCE5DE] hover:border-[#C6E7D0] text-xs font-semibold transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F7FAF7] hover:bg-[#E8F5EC] text-[#14532D] border border-[#DCE5DE] hover:border-[#C6E7D0] text-xs font-semibold transition-colors"
                     >
                       <ShieldCheck className="h-3.5 w-3.5 text-[#15803D]" />
-                      <span>Quality</span>
+                      <span>{t.qualityBtn}</span>
                     </button>
 
                     <button
@@ -350,7 +476,7 @@ export default function DataOffersView({
                       title="Inspect live paginated records and quality flags"
                     >
                       <Eye className="h-3.5 w-3.5 text-[#15803D]" />
-                      <span>Inspect</span>
+                      <span>{t.inspectBtn}</span>
                     </button>
                   </div>
                 </article>
@@ -517,10 +643,16 @@ export default function DataOffersView({
                       {JSON.stringify(inspectData, null, 2)}
                     </pre>
                   ) : (() => {
-                    const rows = inspectData.summary?.sample_rows || [];
+                    const rows =
+                      inspectData.sample_rows ||
+                      inspectData.summary?.sample_rows ||
+                      inspectData.rows ||
+                      [];
                     const cols =
+                      (rows[0] ? Object.keys(rows[0]) : null) ||
+                      inspectData.columns ||
                       inspectData.summary?.columns ||
-                      (rows[0] ? Object.keys(rows[0]) : []);
+                      [];
                     if (rows.length === 0) {
                       return (
                         <div className="rounded-xl border border-dashed border-[#DCE5DE] bg-white p-6 text-center text-xs text-[#5B7063]">

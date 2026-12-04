@@ -9,7 +9,7 @@ Use this checklist to track every Core and Bonus deliverable required by the **D
 - [x] **Per-offer URL & raw `Authorization` header support** in `backend/connector/client.py` (do not force `Bearer ` prefix; allow per-dataset `endpoint_url` and `auth_token_env`).
 - [x] **Pagination & time-range query params** (`page`, `pageSize`, `fromTime`, `toTime` + `limit`/`offset` mapping for Agronit) supported in `backend/connector/client.py`, `backend/config/datasets.json`, and `backend/agent/tools.py`.
 - [x] **Pagination metadata surfaced** (`page`, `pageSize`, `total`, `nextOffset`) in `tool_trace` summary when returned by a paginated DS2 offer.
-- [ ] **Live Gemini API configured** (`GEMINI_API_KEY` set in local `backend/.env`; verify live `mode: "gemini"` completes without 504 timeout in `POST /api/chat`).
+- [x] **Live Gemini API configured** (`GEMINI_API_KEY` + `GEMINI_FALLBACK_API_KEY` set in gitignored `backend/.env`; `gemini-3.5-flash-lite` → `gemini-3.5-flash` failover + deterministic fallback verified).
 - [x] **Mock-mode fallback still works** (`USE_MOCK_DATA=true`) as an offline safety net during demo recording.
 - [x] **Zero hardcoded pilot names/schemas** in `backend/agent/`, `backend/connector/normalizer.py`, and `frontend/src/`.
 
@@ -39,11 +39,11 @@ Use this checklist to track every Core and Bonus deliverable required by the **D
 - [x] `GET /api/health` returns `200 OK` with `use_mock_data: false`, `llm_configured: true`, and accurate `dataset_count` (`4`).
 - [x] `GET /api/datasets` returns all 4 real registered DS2 pilot offers.
 - [x] Frontend (`iridescence-frontend`) builds cleanly with Leaflet and serves at `GET /` (`200 OK`), dynamically rendering registered pilots.
-- [ ] **Single-pilot query** returns accurate plain-language summary + populated `tool_trace` (endpoint, latency, quality score/flags, Table & JSON preview).
-- [ ] **Cross-pilot comparison query** fetches 2+ live DS2 offers and compares metrics/health side-by-side.
-- [ ] **Data quality audit** detects missing values, stale timestamps, or outliers on live data.
-- [ ] **Multilingual toggle** verified in **EN**, **EL**, **SL**, and **RO**.
-- [ ] **Persona selector** verified across **Field Operator**, **City Officer**, and **Analyst**.
+- [x] **Single-pilot query** returns accurate plain-language summary + KPI cards + inline Field Map + populated `tool_trace` (endpoint, latency, quality score/flags, Table & JSON preview).
+- [x] **Cross-pilot comparison query** fetches 2+ live DS2 offers and compares metrics/health side-by-side.
+- [x] **Data quality audit** detects missing values, `-9999` sentinels, stale timestamps, or outliers on live data.
+- [x] **Multilingual toggle** verified across UI, Field Map, and AI replies in **EN**, **EL**, **SL**, and **RO**.
+- [x] **Dynamic dataset onboarding** (`POST /api/datasets` + `+ Add source` UI form) verified without storing tokens in `datasets.json`.
 
 ---
 
@@ -51,33 +51,34 @@ Use this checklist to track every Core and Bonus deliverable required by the **D
 
 > ⚠️ **Important (from organizer guide):** Strictly lowercase names only (no camelCase/PascalCase). No debugging process is provided for this bonus step — test the container locally first!
 
+- [x] Created `.dockerignore` (blocks `backend/.env`, `backend/.venv`, `frontend/node_modules`, `.git`, `deploy/` from Docker images).
 - [ ] Single-container Docker image builds and runs cleanly on port `8000`:
   - [ ] `docker build -t iridescencecomponent1:0.0.1 .`
-  - [ ] `docker run -p 8000:8000 --env-file backend/.env iridescencecomponent1:0.0.1`
+  - [ ] `docker run --rm -p 8000:8000 --env-file backend/.env iridescencecomponent1:0.0.1`
   - [ ] Verified UI at `http://localhost:8000/` and API at `http://localhost:8000/api/health`.
-- [ ] Created Helm chart folder `deploy/iridescence/` from `hacka context/chart/hackathonmodule/`.
-- [ ] Replaced every occurrence of `hackathonmodule` with lowercase `iridescence`:
-  - [ ] `deploy/iridescence/Chart.yaml` (`name: iridescence`, `annotations.category: "Hackathon"`, `annotations.frontendUrlPrefix: "iridescencecomponent1"`).
-  - [ ] `deploy/iridescence/templates/_helpers.tpl`.
-  - [ ] Renamed template to `deploy/iridescence/templates/iridescencecomponent1.yaml`.
-  - [ ] `deploy/iridescence/values.yaml` (`iridescencecomponent1.config` populated with non-secret defaults).
-- [ ] Verified `HelmRelease` values in `deploy/iridescence/templates/iridescencecomponent1.yaml`:
-  - [ ] `apiVersion: helm.toolkit.fluxcd.io/v2` / `kind: HelmRelease`
-  - [ ] `spec.chart.spec.chart: ./charts/ds2modulebase4` (`version: '1.0.0'`, `sourceRef: ds2charts` in `ds2`)
-  - [ ] `app.name: iridescencecomponent1` (lowercase only)
-  - [ ] `app.port: 8000`
-  - [ ] `app.env: true`
-  - [ ] `image.name: iridescencecomponent1`
-  - [ ] `image.tag: "0.0.1"` (always tagged, never `:latest`)
-  - [ ] `service.port: 8080`
-  - [ ] `module.name: {{ .Release.Name }}`
-  - [ ] `{{- toYaml .Values.iridescencecomponent1 | nindent 4 }}`
+- [x] Created Helm chart folder `deploy/iridescence/` from `hacka context/chart/hackathonmodule/`.
+- [x] Replaced every occurrence of `hackathonmodule` with lowercase `iridescence`:
+  - [x] `deploy/iridescence/Chart.yaml` (`name: iridescence`, `annotations.category: "Hackathon"`, `annotations.frontendUrlPrefix: "iridescencecomponent1"`).
+  - [x] `deploy/iridescence/templates/_helpers.tpl`.
+  - [x] Renamed template to `deploy/iridescence/templates/iridescencecomponent1.yaml`.
+  - [x] `deploy/iridescence/values.yaml` (`iridescencecomponent1.config` populated with non-secret defaults).
+- [x] Verified `HelmRelease` values in `deploy/iridescence/templates/iridescencecomponent1.yaml`:
+  - [x] `apiVersion: helm.toolkit.fluxcd.io/v2` / `kind: HelmRelease`
+  - [x] `spec.chart.spec.chart: ./charts/ds2modulebase4` (`version: '1.0.0'`, `sourceRef: ds2charts` in `ds2`)
+  - [x] `app.name: iridescencecomponent1` (lowercase only)
+  - [x] `app.port: 8000`
+  - [x] `app.env: true`
+  - [x] `image.name: iridescencecomponent1`
+  - [x] `image.tag: "0.0.1"` (always tagged, never `:latest`)
+  - [x] `service.port: 8080`
+  - [x] `module.name: {{ .Release.Name }}`
+  - [x] `{{- toYaml .Values.iridescencecomponent1 | nindent 4 }}`
 
 ---
 
 ## Track E — Bonus: DS2 Module Marketplace Publishing
 
-- [ ] Zipped the contents of the chart folder (`deploy/iridescence/*` -> `iridescence-chart.zip`).
+- [x] Zipped the contents of the chart folder (`deploy/iridescence/*` -> `deploy/iridescence-chart.zip`).
 - [ ] Exported Docker image as `.tar`: `docker save -o iridescencecomponent1.tar iridescencecomponent1:0.0.1`.
 - [ ] Logged into DS2 Module Marketplace (`https://marketplacefrontend.central.ds2.icelab.cloud/`).
 - [ ] Published `iridescence` as an **on-premise asset** (per DS2 Portal docs).

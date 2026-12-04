@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import os
+import re
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -122,6 +125,80 @@ async def list_datasets() -> dict[str, Any]:
         "count": len(datasets),
         "use_mock_data": settings.USE_MOCK_DATA,
     }
+
+
+class CreateDatasetRequest(BaseModel):
+    """Request payload for dynamically registering a new DS2 dataset via POST /api/datasets."""
+
+    name: str = Field(..., min_length=2, max_length=160)
+    region: str = Field(default="Greece", max_length=160)
+    domain: str = Field(default="agriculture", max_length=60)
+    endpoint_url: str = Field(..., min_length=8, max_length=500)
+    agreement_id: str = Field(default="", max_length=200)
+    auth_token: str = Field(default="", max_length=4000)
+    description: str = Field(default="", max_length=1000)
+    dataset_type: Literal["live", "historical"] = "live"
+    pagination_style: Literal["limit_offset", "page_size"] = "page_size"
+
+
+@app.post("/api/datasets")
+async def add_dataset(payload: CreateDatasetRequest) -> dict[str, Any]:
+    """Dynamically register a new DS2 dataset in backend/config/datasets.json."""
+    slug = re.sub(r"[^a-z0-9]+", "_", payload.name.strip().lower()).strip("_")
+    if not slug:
+        raise HTTPException(status_code=400, detail="Dataset name must include letters or digits.")
+
+    path = settings.DATASETS_PATH
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"datasets": []}
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to read datasets.json: {exc}") from exc
+
+    existing = raw.get("datasets", []) if isinstance(raw, dict) else []
+    if not isinstance(existing, list):
+        existing = []
+
+    ds_id = slug
+    suffix = 2
+    existing_ids = {str(d.get("id", "")).lower() for d in existing if isinstance(d, dict)}
+    while ds_id.lower() in existing_ids:
+        ds_id = f"{slug}_{suffix}"
+        suffix += 1
+
+    env_var_name = f"DS2_TOKEN_{ds_id.upper()}"
+    if payload.auth_token.strip():
+        # Store runtime token in process env only — NEVER persist secrets into datasets.json
+        os.environ[env_var_name] = payload.auth_token.strip()
+
+    new_entry: dict[str, Any] = {
+        "id": ds_id,
+        "name": payload.name.strip(),
+        "region": payload.region.strip() or "Greece",
+        "region_centroid": [39.639, 22.419],
+        "domain": payload.domain.strip().lower() or "agriculture",
+        "dataset_type": payload.dataset_type,
+        "endpoint_url": payload.endpoint_url.strip(),
+        "endpoint_path": "/api/public",
+        "agreement_id": payload.agreement_id.strip(),
+        "auth_token_env": env_var_name if payload.auth_token.strip() else "",
+        "pagination_style": payload.pagination_style,
+        "default_query_params": (
+            {"limit": 100, "offset": 0}
+            if payload.pagination_style == "limit_offset"
+            else {"page": 1, "pageSize": 100}
+        ),
+        "description": payload.description.strip(),
+        "is_placeholder": False,
+    }
+
+    existing.append(new_entry)
+    raw["datasets"] = existing
+    try:
+        path.write_text(json.dumps(raw, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to write datasets.json: {exc}") from exc
+
+    return {"status": "ok", "dataset": new_entry, "count": len(existing)}
 
 
 @app.get("/api/datasets/{dataset_id}/inspect")

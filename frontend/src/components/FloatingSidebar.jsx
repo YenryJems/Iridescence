@@ -60,9 +60,9 @@ export function FloatingSidebarContent({
             onClick={onToggleCollapse}
             title="Expand sidebar"
             aria-label="Expand sidebar"
-            className="h-9 w-9 rounded-full flex items-center justify-center text-[#42584B] hover:bg-[#E8F0EB] hover:text-[#0F1F16] transition-colors"
+            className="h-8 w-8 rounded-xl bg-[#14532D] hover:bg-[#15803D] text-white flex items-center justify-center transition-colors"
           >
-            <PanelLeftOpen className="h-4 w-4" />
+            <BrandLogo className="h-4 w-4" />
           </button>
         )}
 

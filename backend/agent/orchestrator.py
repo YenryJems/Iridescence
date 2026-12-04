@@ -502,6 +502,37 @@ def _resolve_region_centroid(dataset: dict[str, Any] | None) -> list[float]:
     return [39.639, 22.419]
 
 
+_GREEK_CROP_TRANSLATIONS: dict[str, str] = {
+    "ΜΗΛΑ": "Apple",
+    "ΡΟΔΑΚΙΝΑ": "Peach",
+    "ΚΕΡΑΣΙΑ": "Cherry",
+    "ΑΧΛΑΔΙΑ": "Pear",
+    "ΝΕΚΤΑΡΙΝΙΑ": "Nectarine",
+    "ΣΥΜΠΥΡΗΝΟ": "Clingstone Peach",
+    "ΒΕΡΙΚΟΚΑ": "Apricot",
+    "apple": "Apple",
+    "peach": "Peach",
+    "cherry": "Cherry",
+    "pear": "Pear",
+    "nectarine": "Nectarine",
+    "clingstone_peach": "Clingstone Peach",
+    "apricot": "Apricot",
+    "not_planted": "Fallow / Not Planted",
+}
+
+
+def _humanize_label(raw: Any) -> str:
+    """Translate Greek uppercase crop codes and snake_case labels into clean modern English."""
+    text = str(raw or "").strip()
+    if not text:
+        return "Item"
+    if text in _GREEK_CROP_TRANSLATIONS:
+        return _GREEK_CROP_TRANSLATIONS[text]
+    if text.lower() in _GREEK_CROP_TRANSLATIONS:
+        return _GREEK_CROP_TRANSLATIONS[text.lower()]
+    return text.replace("_", " ").title() if "_" in text else text
+
+
 def _humanize_metric(col: str, value: Any) -> tuple[str, str]:
     """Translate raw sensor/telemetry keys and numbers into human-readable labels and meanings."""
     leaf = str(col).rsplit(".", 1)[-1]
@@ -594,7 +625,9 @@ def _humanize_metric(col: str, value: Any) -> tuple[str, str]:
     if "stremma" in low and "yield" not in low:
         if num is None:
             return "Field Size", "No reading"
-        return "Field Size", f"{round(num / 10.0, 2)} ha ({round(num, 1)} stremmata)"
+        ha = round(num / 10.0, 2)
+        acres = round(ha * 2.471, 1)
+        return "Field Size", f"{ha} ha ({acres} acres)"
 
     if "yieldkgperstremma" in low:
         if num is None:
@@ -605,6 +638,18 @@ def _humanize_metric(col: str, value: Any) -> tuple[str, str]:
         if num is None:
             return "Total Harvest", "No reading"
         return "Total Harvest", f"{round(num / 1000.0, 1)} metric tons"
+
+    if "volumem3" in low or "volume" in low:
+        if num is None:
+            return "Water Used", "No reading"
+        if num >= 1000:
+            return "Water Used", f"{round(num / 1000.0, 1)}M liters ({round(num):,} m³)"
+        return "Water Used", f"{round(num * 1000):,} liters ({round(num, 1)} m³)"
+
+    if "et0" in low or "etc" in low or "evapo" in low:
+        if num is None:
+            return "Water Evaporation", "No reading"
+        return "Water Evaporation", f"{round(num)} mm"
 
     if "pm25" in low:
         if num is None:
@@ -617,6 +662,18 @@ def _humanize_metric(col: str, value: Any) -> tuple[str, str]:
             return "Coarse Dust (PM10)", "No reading"
         state = "Very dusty" if num > 50 else "Normal"
         return "Coarse Dust (PM10)", f"{state} ({round(num)} µg/m³)"
+
+    if low == "o3" or "ozone" in low:
+        if num is None:
+            return "Ozone (O₃)", "No reading"
+        state = "High" if num > 100 else "Safe"
+        return "Ozone (O₃)", f"{state} ({round(num)} µg/m³)"
+
+    if low == "no2" or "nitrogen" in low:
+        if num is None:
+            return "Air Gas (NO₂)", "No reading"
+        state = "Elevated" if num > 40 else "Low"
+        return "Air Gas (NO₂)", f"{state} ({round(num)} µg/m³)"
 
     if "efficiency" in low:
         if num is None:
@@ -691,21 +748,28 @@ class EcoPulseOrchestrator:
             "reporting numbers, crop/soil insights, or health metrics.\n\n"
             f"ACTIVE DATASET REGISTRY ({len(datasets)} datasets):\n{catalog_lines}\n\n"
             f"{persona_guide}\n\n"
-            f"LANGUAGE REQUIREMENT:\n"
-            f"Respond ENTIRELY in {lang_meta['name']} ({lang_meta['native']}, code '{language}'). "
-            "Translate headings, observations, and recommendations naturally into that language.\n\n"
+            f"LANGUAGE REQUIREMENT (STRICT):\n"
+            f"Respond ENTIRELY in {lang_meta['name']} ({lang_meta['native']}, code '{language}'), EVEN IF the user "
+            "typed their question in English or another language. Translate all headings, explanations, units, "
+            "crop names, and recommendations naturally into that language.\n\n"
             "HUMAN-READABILITY & TOOL RULES:\n"
             "1. Always invoke the appropriate tool (`list_available_datasets`, `fetch_dataset`, "
             "`analyze_dataset`, `check_data_quality`, or `compare_datasets`) before stating any dataset metrics.\n"
-            "2. Minimize redundant tool calls: call `analyze_dataset` DIRECTLY (it already includes columns, "
-            "numeric stats, distinct counts, quality, and sample rows) instead of calling `fetch_dataset` first. "
+            "2. Retrieve ONLY the data needed for the user's question: call `analyze_dataset` DIRECTLY and "
+            "ALWAYS pass `columns` with only the relevant metric columns (e.g., `['WATERMARK', 'RAINMM']` for "
+            "watering/moisture, `['AIRTEMP']` for frost/heat, `['WINDSPEEDKMH', 'RAINMM', 'AIRTEMP']` for spraying, "
+            "`['LEAFWET', 'AIRHUMID', 'AIRTEMP']` for disease risk) so unrelated sensor columns don't pollute quality "
+            "scores or flags. Omit `columns` only for full dataset overviews or explicit full audits. "
             "For clearly out-of-scope questions (e.g., retail prices not in any registered dataset), answer honestly "
             "from the active registry without fetching unrelated datasets.\n"
             "3. For questions about specific crops, harvests, yields, or water volumes—even if spanning multiple datasets (e.g., crop yield and irrigation)—call `analyze_dataset` on the relevant dataset(s) (using `group_by` or `filter_column`/`filter_value` when helpful) so you can report actual crop and water figures. If a crop the user asks about (e.g., tomatoes or corn) is not in the records, say so honestly and list the crops that are present. Only call `compare_datasets` when the user explicitly asks to compare pilots/datasets side-by-side or compare data health across pilots.\n"
             "4. Never invent telemetry values, timestamps, or dataset IDs not returned by tools.\n"
-            "5. Clean up messy raw fields for humans: convert cryptic keys, opaque codes, and local units "
-            "(such as stremma -> hectares [÷10] and m² [×1000]) into plain language; round decimals cleanly; "
-            "omit internal database IDs/project tags unless the persona is agronomist/analyst.\n"
+            "5. ALWAYS convert messy raw fields into modern international units and plain human language: "
+            "convert stremmata -> hectares (÷10) or acres (×0.247), kg/stremma -> metric tons/ha (÷100), "
+            "centibars -> plain moisture state ('very dry' / 'healthy'), m³ -> liters or m³, Greek uppercase crop "
+            "names (ΜΗΛΑ -> Apple, ΡΟΔΑΚΙΝΑ -> Peach) -> clean English names when replying in English, and ISO "
+            "timestamps -> friendly dates ('Nov 27, 2026'). Avoid archaic local units like 'stremma' unless the user "
+            "specifically asks about them. Omit internal database IDs/project tags.\n"
             "6. If a tool returns pagination metadata (`page`, `pageSize`, `total`) or a bounded sample, "
             "explicitly note how many records were analyzed out of the total. If timestamps are stale (>48h), "
             "qualify recommendations clearly instead of treating historical readings as live today.\n"
@@ -749,7 +813,7 @@ class EcoPulseOrchestrator:
                 )
                 if reply:
                     extras = self._build_structured_extras(
-                        tool_trace, lang, role, message
+                        tool_trace, lang, role, message, reply
                     )
                     return {
                         "reply": reply,
@@ -771,7 +835,7 @@ class EcoPulseOrchestrator:
             persona=role,
             tool_trace=tool_trace,
         )
-        extras = self._build_structured_extras(tool_trace, lang, role, message)
+        extras = self._build_structured_extras(tool_trace, lang, role, message, reply)
         return {
             "reply": reply,
             "language": lang,
@@ -793,12 +857,7 @@ class EcoPulseOrchestrator:
         from google import genai
         from google.genai import types
 
-        client = genai.Client(
-            api_key=settings.GEMINI_API_KEY,
-            http_options=types.HttpOptions(
-                timeout=int(settings.REQUEST_TIMEOUT_SECONDS * 1000)
-            ),
-        )
+        api_keys = settings.get_gemini_api_keys()
         system_instruction = self._build_system_instruction(language, persona)
         tools = build_gemini_tools()
 
@@ -818,10 +877,19 @@ class EcoPulseOrchestrator:
                 )
             )
 
+        lang_meta = _LANGUAGE_METADATA.get(language, _LANGUAGE_METADATA["en"])
+        user_turn_text = (
+            f"{message}\n\n"
+            f"[STRICT LANGUAGE DIRECTIVE: Respond ENTIRELY in {lang_meta['name']} "
+            f"({lang_meta['native']}). Do NOT reply in English even if the question "
+            f"or prior conversation turns are in English.]"
+            if language != "en"
+            else message
+        )
         contents.append(
             types.Content(
                 role="user",
-                parts=[types.Part.from_text(text=message)],
+                parts=[types.Part.from_text(text=user_turn_text)],
             )
         )
 
@@ -841,57 +909,65 @@ class EcoPulseOrchestrator:
                 model_candidates.append(cleaned)
 
         last_exc: Exception | None = None
-        for model_name in model_candidates:
-            run_contents = list(contents)
-            run_trace_start = len(tool_trace)
-            try:
-                for _ in range(5):
-                    response = await asyncio.to_thread(
-                        client.models.generate_content,
-                        model=model_name,
-                        contents=run_contents,
-                        config=config,
-                    )
-
-                    function_calls = getattr(response, "function_calls", None) or []
-                    if not function_calls:
-                        text = (getattr(response, "text", None) or "").strip()
-                        if text:
-                            return text
-                        break
-
-                    candidates = getattr(response, "candidates", None) or []
-                    if candidates and getattr(candidates[0], "content", None) is not None:
-                        run_contents.append(candidates[0].content)
-
-                    response_parts: list[Any] = []
-                    for call in function_calls:
-                        fn_name = str(getattr(call, "name", ""))
-                        fn_args = dict(getattr(call, "args", None) or {})
-                        result = await execute_tool(fn_name, fn_args, tool_trace)
-                        response_parts.append(
-                            types.Part.from_function_response(
-                                name=fn_name,
-                                response={"result": result},
-                            )
+        for key_idx, api_key in enumerate(api_keys):
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(
+                    timeout=int(settings.REQUEST_TIMEOUT_SECONDS * 1000)
+                ),
+            )
+            for model_name in model_candidates:
+                run_contents = list(contents)
+                run_trace_start = len(tool_trace)
+                try:
+                    for _ in range(5):
+                        response = await asyncio.to_thread(
+                            client.models.generate_content,
+                            model=model_name,
+                            contents=run_contents,
+                            config=config,
                         )
 
-                    run_contents.append(types.Content(role="user", parts=response_parts))
+                        function_calls = getattr(response, "function_calls", None) or []
+                        if not function_calls:
+                            text = (getattr(response, "text", None) or "").strip()
+                            if text:
+                                return text
+                            break
 
-                raise RuntimeError(
-                    f"Gemini model '{model_name}' did not produce a final text response within 5 rounds."
-                )
-            except Exception as exc:
-                last_exc = exc
-                del tool_trace[run_trace_start:]
-                logger.warning(
-                    "Gemini model '%s' failed (%s); trying next fallback model if available.",
-                    model_name,
-                    exc,
-                )
-                continue
+                        candidates = getattr(response, "candidates", None) or []
+                        if candidates and getattr(candidates[0], "content", None) is not None:
+                            run_contents.append(candidates[0].content)
 
-        raise RuntimeError(f"All Gemini models failed; last error: {last_exc}")
+                        response_parts: list[Any] = []
+                        for call in function_calls:
+                            fn_name = str(getattr(call, "name", ""))
+                            fn_args = dict(getattr(call, "args", None) or {})
+                            result = await execute_tool(fn_name, fn_args, tool_trace)
+                            response_parts.append(
+                                types.Part.from_function_response(
+                                    name=fn_name,
+                                    response={"result": result},
+                                )
+                            )
+
+                        run_contents.append(types.Content(role="user", parts=response_parts))
+
+                    raise RuntimeError(
+                        f"Gemini model '{model_name}' did not produce a final text response within 5 rounds."
+                    )
+                except Exception as exc:
+                    last_exc = exc
+                    del tool_trace[run_trace_start:]
+                    logger.warning(
+                        "Gemini key #%d model '%s' failed (%s); trying next fallback.",
+                        key_idx + 1,
+                        model_name,
+                        exc,
+                    )
+                    continue
+
+        raise RuntimeError(f"All Gemini keys/models failed; last error: {last_exc}")
 
     def _match_datasets(
         self, message: str, datasets: list[dict[str, Any]]
@@ -963,6 +1039,26 @@ class EcoPulseOrchestrator:
         scored.sort(key=lambda item: item[0], reverse=True)
         return [ds_id for _, ds_id in scored]
 
+    @staticmethod
+    def _infer_needed_columns(message: str) -> list[str] | None:
+        """Infer only the metric columns needed for a focused query (used by mock_agent)."""
+        lower = f" {message.lower()} "
+        if any(kw in lower for kw in ("full audit", "all columns", "overview", "everything")):
+            return None
+        if any(kw in lower for kw in ("water", "watering", "irrigate", "moisture", "dry", "drought", "άρδευ")):
+            return ["WATERMARK", "RAINMM", "volumeM3", "efficiency"]
+        if any(kw in lower for kw in ("frost", "freeze", "cold", "heat", "temperature", "hot")):
+            return ["AIRTEMP", "SOILTEMP"]
+        if any(kw in lower for kw in ("spray", "spraying", "wind")):
+            return ["WINDSPEEDKMH", "RAINMM", "AIRTEMP"]
+        if any(kw in lower for kw in ("disease", "fungal", "leaf wet", "blight", "humidity")):
+            return ["LEAFWET", "AIRHUMID", "AIRTEMP"]
+        if any(kw in lower for kw in ("yield", "harvest", "how big", "size", "hectare", "stremma")):
+            return ["areaStremma", "yieldKgPerStremma", "yieldKg"]
+        if any(kw in lower for kw in ("air quality", "pm2.5", "pm25", "pm10", "ozone", "o3", "no2", "dust")):
+            return ["pm25", "pm10", "o3", "no2"]
+        return None
+
     async def _run_mock_agent(
         self,
         message: str,
@@ -981,10 +1077,36 @@ class EcoPulseOrchestrator:
         matched_ids = self._match_datasets(message, datasets)
         all_ids = [str(ds["id"]) for ds in datasets if ds.get("id")]
 
+        wants_urgent_attention = any(
+            kw in lower
+            for kw in (
+                "serious attention",
+                "needs attention",
+                "need attention",
+                "urgent",
+                "critical",
+                "stressed",
+                "in trouble",
+                "priority field",
+                "at risk",
+                "need watering",
+                "needs watering",
+                "need water",
+                "needs water",
+            )
+        )
         wants_compare_kw = any(kw in lower for kw in _COMPARE_KEYWORDS)
         wants_quality = any(kw in lower for kw in _QUALITY_KEYWORDS)
         wants_list = any(kw in lower for kw in _LIST_KEYWORDS)
         wants_compare = wants_compare_kw
+
+        if wants_urgent_attention:
+            soil_id = next(
+                (ds_id for ds_id in all_ids if "soil" in ds_id.lower() or "weather" in ds_id.lower()),
+                matched_ids[0] if matched_ids else all_ids[0],
+            )
+            result = await fetch_dataset(soil_id, tool_trace, columns=["WATERMARK", "RAINMM"])
+            return self._format_fetch_reply(result, language, persona)
 
         if wants_compare and len(all_ids) >= 2:
             if len(matched_ids) >= 2:
@@ -1016,13 +1138,14 @@ class EcoPulseOrchestrator:
                 analyses.append(res)
             return self._format_multi_analysis_reply(analyses, message, language, persona)
 
+        needed_cols = self._infer_needed_columns(message)
         if matched_ids:
-            result = await fetch_dataset(matched_ids[0], tool_trace)
+            result = await fetch_dataset(matched_ids[0], tool_trace, columns=needed_cols)
             return self._format_fetch_reply(result, language, persona)
 
         # General overview query: expose registry and inspect the first active pilot.
         await list_available_datasets(tool_trace)
-        result = await fetch_dataset(all_ids[0], tool_trace)
+        result = await fetch_dataset(all_ids[0], tool_trace, columns=needed_cols)
         return self._format_fetch_reply(result, language, persona)
 
     @staticmethod
@@ -1322,8 +1445,9 @@ class EcoPulseOrchestrator:
         language: str,
         persona: str,
         message: str = "",
+        reply: str = "",
     ) -> dict[str, Any]:
-        """Build intent-aware structured fields so each reply only shows widgets that help."""
+        """Build intent-aware structured fields so each reply shows the most helpful widgets."""
         datasets = load_datasets()
         dataset_map = {str(ds["id"]): ds for ds in datasets if ds.get("id")}
         lower = f" {message.lower()} "
@@ -1335,6 +1459,9 @@ class EcoPulseOrchestrator:
             return {
                 "visuals": {
                     "geo_map": None,
+                    "farm_map": None,
+                    "kpi_cards": [],
+                    "ranked_list": None,
                     "comparison_matrix": None,
                     "chart": None,
                     "raw_vs_clean": None,
@@ -1376,7 +1503,10 @@ class EcoPulseOrchestrator:
             )
         )
 
-        raw_geo = self._build_geo_map(tool_trace, dataset_map)
+        farm_map = self._build_farm_map_preset(message, reply)
+        kpi_cards = self._build_kpi_cards(tool_trace)
+        ranked_list = self._build_ranked_list(tool_trace)
+        raw_geo = None if farm_map else self._build_geo_map(tool_trace, dataset_map)
         # Always show map if real lat/lon columns were detected OR the user asked a regional/location question.
         geo_map = (
             raw_geo
@@ -1386,8 +1516,11 @@ class EcoPulseOrchestrator:
         comparison_matrix = self._build_comparison_matrix(tool_trace)
         chart = self._build_chart_visual(tool_trace)
         raw_vs_clean = self._extract_raw_vs_clean(tool_trace) if wants_raw_vs_clean else None
+        # When a pre-filtered interactive farm map directly answers the question, skip redundant checklist clutter.
         action_checklist = (
-            self._build_action_checklist(tool_trace, persona, language) if wants_checklist else []
+            []
+            if farm_map and "check_data_quality" not in tools_ran
+            else (self._build_action_checklist(tool_trace, persona, language) if wants_checklist else [])
         )
         follow_up_prompts = self._build_follow_up_prompts(
             tool_trace, datasets, language
@@ -1396,12 +1529,203 @@ class EcoPulseOrchestrator:
         return {
             "visuals": {
                 "geo_map": geo_map,
+                "farm_map": farm_map,
+                "kpi_cards": kpi_cards,
+                "ranked_list": ranked_list,
                 "comparison_matrix": comparison_matrix,
                 "chart": chart,
                 "raw_vs_clean": raw_vs_clean,
             },
             "action_checklist": action_checklist,
             "follow_up_prompts": follow_up_prompts,
+        }
+
+    def _build_kpi_cards(self, tool_trace: list[dict[str, Any]]) -> list[dict[str, str]]:
+        """Build 2-4 crisp, human-readable KPI stat cards from inspected datasets."""
+        cards: list[dict[str, str]] = []
+        for entry in reversed(tool_trace):
+            if entry.get("status") != "ok":
+                continue
+            summary = entry.get("summary") or {}
+            stats = summary.get("numeric_stats") or {}
+            if not isinstance(stats, dict) or not stats:
+                continue
+            for col, st in stats.items():
+                if not isinstance(st, dict):
+                    continue
+                leaf = str(col).rsplit(".", 1)[-1].lower()
+                if leaf.startswith(("year", "id", "winddir")):
+                    continue
+                label, val = _humanize_metric(col, st.get("mean"))
+                tone = "neutral"
+                val_low = val.lower()
+                if any(w in val_low for w in ("very dry", "unhealthy", "glitch", "critical", "very dusty")):
+                    tone = "critical"
+                elif any(w in val_low for w in ("getting dry", "moderate", "needs tuning", "very warm")):
+                    tone = "warning"
+                elif any(w in val_low for w in ("healthy", "good", "normal", "safe", "low", "calm", "mild", "comfortable")):
+                    tone = "good"
+                cards.append({"label": label, "value": val, "tone": tone})
+                if len(cards) >= 4:
+                    return cards
+            if cards:
+                break
+        return cards
+
+    def _build_ranked_list(self, tool_trace: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Build a ranked #1..#5 card when analyze_dataset returned ranked_rows."""
+        for entry in reversed(tool_trace):
+            if entry.get("status") != "ok" or entry.get("tool") != "analyze_dataset":
+                continue
+            summary = entry.get("summary") or {}
+            ranked = summary.get("ranked_rows") or []
+            if len(ranked) < 2:
+                continue
+            ds_name = str(entry.get("dataset_name") or "Dataset").split(" (")[0]
+            items: list[dict[str, str]] = []
+            for row in ranked[:5]:
+                if not isinstance(row, dict):
+                    continue
+                label = (
+                    row.get("fieldUuid")
+                    or row.get("station")
+                    or row.get("normalizedCrop")
+                    or row.get("crop")
+                    or "Record"
+                )
+                detail_parts = []
+                if row.get("normalizedCrop") and str(row.get("normalizedCrop")) != str(label):
+                    detail_parts.append(str(row["normalizedCrop"]).replace("_", " ").title())
+                if row.get("prefecture"):
+                    detail_parts.append(str(row["prefecture"]))
+                if row.get("year"):
+                    detail_parts.append(str(row["year"]))
+                metric_val = ""
+                for col_pref in ("yieldKgPerStremma", "areaStremma", "yieldKg", "pm25", "pm10"):
+                    if col_pref in row and row[col_pref] is not None:
+                        _, metric_val = _humanize_metric(col_pref, row[col_pref])
+                        break
+                if not metric_val:
+                    for k, v in row.items():
+                        if isinstance(v, (int, float)) and not isinstance(v, bool) and k.lower() != "year":
+                            _, metric_val = _humanize_metric(k, v)
+                            break
+                items.append(
+                    {
+                        "label": _humanize_label(label),
+                        "detail": " · ".join(detail_parts),
+                        "value": metric_val,
+                        "follow_up": f"Tell me more about {_humanize_label(label)} in {ds_name}",
+                    }
+                )
+            # Never show a useless ranked card where all labels are generic "Record" or all values are identical
+            unique_labels = {it["label"] for it in items if it["label"] != "Record"}
+            unique_vals = {it["value"] for it in items if it["value"]}
+            if len(unique_labels) >= 2 and len(unique_vals) >= 2:
+                return {"title": f"Top Ranked — {ds_name}", "items": items}
+        return None
+
+    def _build_farm_map_preset(self, message: str, reply: str = "") -> dict[str, Any] | None:
+        """Detect any field/location/condition question (across message + reply) and return a pre-filtered FarmFilterMap."""
+        combined = f" {message.lower()} {reply.lower()[:450]} "
+        msg_low = f" {message.lower()} "
+
+        prefecture_list = [
+            "Agio Oros", "Drama", "Evvia", "Florina", "Fthiotida", "Imathia",
+            "Karditsa", "Kozani", "Lakonia", "Larisa", "Magnisia", "Pella",
+            "Pieria", "Thessaloniki",
+        ]
+        prefectures = [p for p in prefecture_list if p.lower() in msg_low]
+
+        crop_map = {
+            "apple": "apple",
+            "apples": "apple",
+            "cherry": "cherry",
+            "cherries": "cherry",
+            "clingstone": "clingstone_peach",
+            "peach": "peach",
+            "peaches": "peach",
+            "pear": "pear",
+            "pears": "pear",
+        }
+        crops: list[str] = []
+        for token, norm in crop_map.items():
+            if f" {token}" in msg_low and norm not in crops:
+                crops.append(norm)
+
+        mentions_fields = any(
+            kw in combined
+            for kw in (
+                "which field", "which fields", "which plot", "which plots", "which ones",
+                "my field", "my fields", "our fields", "the fields", "fields need",
+                "field needs", "orchard", "map", "where", "show me",
+            )
+        ) or bool(prefectures) or bool(crops)
+
+        layer: str | None = None
+        title = "Matching Fields"
+        if any(kw in combined for kw in ("frost", "freeze", "cold", "heatwave", "extreme heat")):
+            layer = "frost_heat"
+            title = "Fields — Frost / Heat Risk"
+        elif any(kw in combined for kw in ("disease", "fungal", "fungus", "leaf wet", "blight", "mildew")):
+            layer = "disease_risk"
+            title = "Fields — Disease Risk"
+        elif any(kw in combined for kw in ("spray", "spraying", "pesticide")):
+            layer = "spray_window"
+            title = "Fields — Spray Window"
+        elif any(kw in combined for kw in ("chill hour", "chill hours", "dormancy")):
+            layer = "chill_hours"
+            title = "Fields — Chill Hours"
+        elif any(kw in msg_low for kw in ("yield", "harvest", "production")) and mentions_fields:
+            layer = "yield"
+            title = "Fields — Crop Yield"
+        elif any(kw in msg_low for kw in ("efficiency", "seasonal irrigation", "water volume")):
+            layer = "irrigation_use"
+            title = "Fields — Irrigation Use"
+        elif any(
+            kw in combined
+            for kw in (
+                "water", "watering", "irrigate", "irrigation", "dry", "dryness", "moisture",
+                "drought", "serious attention", "needs attention", "need attention",
+                "urgent", "critical", "stressed", "at risk", "άρδευ", "νερ",
+            )
+        ):
+            layer = "water_status"
+            title = (
+                "Fields Needing Attention"
+                if any(kw in combined for kw in ("attention", "urgent", "serious", "critical", "stressed"))
+                else "Fields Needing Water"
+            )
+        elif mentions_fields:
+            layer = "water_status"
+            title = "Field Overview"
+
+        if not layer:
+            return None
+
+        asks_safe = any(kw in msg_low for kw in ("safe", "good", "healthy", "best", "highest", "moist", "ok to", "ready"))
+        asks_urgent = any(
+            kw in combined
+            for kw in (
+                "right now", "urgent", "serious", "attention", "critical", "most dry",
+                "worst", "lowest", "need water", "needs water", "need watering", "needs watering",
+            )
+        )
+        if asks_safe and not asks_urgent:
+            statuses = ["green"]
+        elif asks_urgent:
+            statuses = ["red"]
+        elif prefectures or crops:
+            statuses = []
+        else:
+            statuses = ["red", "yellow"]
+
+        return {
+            "title": title,
+            "layer": layer,
+            "statuses": statuses,
+            "prefectures": prefectures,
+            "crops": crops,
         }
 
     def _extract_raw_vs_clean(
@@ -1448,19 +1772,60 @@ class EcoPulseOrchestrator:
                     if group_key:
                         items = [
                             {
-                                "label": str(row.get(group_key, ""))[:56],
-                                "value": round(float(row.get(metric_key, 0) or 0), 2),
+                                "label": _humanize_label(row.get(group_key, ""))[:56],
+                                "value": round(
+                                    float(row.get(metric_key, 0) or 0)
+                                    / (10.0 if "stremma" in metric_key.lower() and "yield" not in metric_key.lower() else (100.0 if "yieldkgperstremma" in metric_key.lower() else 1.0)),
+                                    2,
+                                ),
                             }
                             for row in grouped[:8]
                             if row.get(metric_key) is not None
                         ]
                         if len(items) >= 2:
+                            display_metric = (
+                                "Field Size (ha)"
+                                if "stremma" in metric_key.lower() and "yield" not in metric_key.lower()
+                                else ("Yield Rate (tons/ha)" if "yieldkgperstremma" in metric_key.lower() else _pretty_column_name(metric_key).title())
+                            )
                             return {
                                 "type": "bar",
-                                "title": f"{ds_name} — {_pretty_column_name(metric_key).title()}",
-                                "metric_label": _pretty_column_name(metric_key).title(),
+                                "title": f"{ds_name.split(' (')[0]} — {display_metric}",
+                                "metric_label": display_metric,
                                 "items": items,
                             }
+
+                # Also chart ranked_rows (e.g., top largest fields or highest yield plots)
+                ranked = summary.get("ranked_rows") or []
+                if len(ranked) >= 2:
+                    items = []
+                    chosen_metric = None
+                    for row in ranked[:6]:
+                        if not isinstance(row, dict):
+                            continue
+                        lbl = _humanize_label(
+                            row.get("fieldUuid") or row.get("normalizedCrop") or row.get("station") or "Field"
+                        )
+                        for col_pref in ("yieldKgPerStremma", "areaStremma", "yieldKg", "pm25", "pm10"):
+                            if col_pref in row and isinstance(row[col_pref], (int, float)):
+                                val = float(row[col_pref])
+                                if col_pref == "areaStremma":
+                                    val, chosen_metric = round(val / 10.0, 2), "Field Size (ha)"
+                                elif col_pref == "yieldKgPerStremma":
+                                    val, chosen_metric = round(val / 100.0, 2), "Yield Rate (tons/ha)"
+                                elif col_pref == "yieldKg":
+                                    val, chosen_metric = round(val / 1000.0, 1), "Total Harvest (tons)"
+                                else:
+                                    val, chosen_metric = round(val, 1), _pretty_column_name(col_pref).upper()
+                                items.append({"label": lbl[:24], "value": val})
+                                break
+                    if len(items) >= 2 and chosen_metric:
+                        return {
+                            "type": "bar",
+                            "title": f"{ds_name.split(' (')[0]} — {chosen_metric}",
+                            "metric_label": chosen_metric,
+                            "items": items,
+                        }
 
             if tool_name == "compare_datasets":
                 ds_list = summary.get("datasets") or []

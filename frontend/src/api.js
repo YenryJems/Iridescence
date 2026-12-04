@@ -28,6 +28,15 @@ export async function fetchDatasets() {
   return parseResponse(response);
 }
 
+export async function createDataset(payload) {
+  const response = await fetch('/api/datasets', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(payload),
+  });
+  return parseResponse(response);
+}
+
 export async function inspectDataset(
   datasetId,
   { page = 1, pageSize = 25, fromTime = '', toTime = '' } = {}

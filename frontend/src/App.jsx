@@ -16,6 +16,19 @@ import {
 } from './utils/previewFallback.js';
 
 const SESSIONS_STORAGE_KEY = 'iridescence_sessions_v1';
+const LANGUAGE_STORAGE_KEY = 'iridescence_lang_v1';
+
+function loadStoredLanguage() {
+  try {
+    const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (saved && LANGUAGE_OPTIONS.some((o) => o.value === saved)) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'en';
+}
 
 function createSessionId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -54,7 +67,18 @@ export default function App() {
   const inspectedByIdRef = useRef({});
   inspectedByIdRef.current = inspectedById;
 
-  const [language, setLanguage] = useState('en');
+  const [language, setLanguage] = useState(loadStoredLanguage);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    } catch {
+      // Ignore storage errors
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = language;
+    }
+  }, [language]);
 
   const [sessions, setSessions] = useState(loadStoredSessions);
   const [activeSessionId, setActiveSessionId] = useState(null);
@@ -461,7 +485,7 @@ export default function App() {
 
               {/* Mobile / Medium Slide-Over Audit Drawer */}
               {tracePanelOpen && (
-                <div className="xl:hidden fixed inset-0 z-50 flex justify-end">
+                <div className="xl:hidden fixed inset-0 z-[1500] flex justify-end">
                   <div
                     className="fixed inset-0 bg-[#0F1F16]/30 backdrop-blur-[1px]"
                     onClick={() => setTracePanelOpen(false)}
@@ -485,7 +509,7 @@ export default function App() {
       {/* On-Demand Data Sources & Inspector Modal */}
       {sourcesModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#0F1F16]/35 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-[1500] bg-[#0F1F16]/35 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label="DS2 Data Sources"
@@ -494,7 +518,9 @@ export default function App() {
             <DataOffersView
               datasets={datasets}
               datasetsLoading={datasetsLoading}
+              language={language}
               onRunPromptInChat={(promptText) => handleSendMessage(promptText)}
+              onDatasetsUpdated={loadBootstrap}
               previewMode={previewMode}
               initialInspectId={pendingInspectId}
               onClearInitialInspect={() => setPendingInspectId(null)}

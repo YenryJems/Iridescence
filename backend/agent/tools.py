@@ -87,13 +87,52 @@ def _build_raw_vs_clean_preview(raw_rows: Any, clean_rows: list[dict[str, Any]])
             v = _API_KEY_RE.sub("[REDACTED_KEY]", v)
         safe_raw[k_str] = v
 
+    _CLEAN_LABELS: dict[str, str] = {
+        "datetime": "Recorded",
+        "date_time": "Recorded",
+        "timestamp": "Recorded",
+        "field_id": "Station / Field",
+        "fielduuid": "Field",
+        "prefecture": "Region",
+        "pm10": "Coarse Dust (PM10)",
+        "pm25": "Fine Dust (PM2.5)",
+        "o3": "Ozone (O₃)",
+        "no2": "Air Gas (NO₂)",
+        "areastremma": "Field Size",
+        "yieldkgperstremma": "Yield Rate",
+        "yieldkg": "Total Harvest",
+        "normalizedcrop": "Crop",
+        "watermark": "Soil Moisture",
+        "rainmm": "Rainfall",
+        "airtemp": "Air Temp",
+        "airhumid": "Humidity",
+    }
+
     human_clean: dict[str, Any] = {}
-    for k, v in list(clean_first.items())[:8]:
-        pretty_key = str(k).split(".")[-1].replace("_", " ").strip()
-        pretty_key = re.sub(r"([a-z])([A-Z])", r"\1 \2", pretty_key).title()
-        if isinstance(v, float):
+    for k, v in list(clean_first.items())[:10]:
+        if v is None or v == "":
+            continue
+        leaf = str(k).split(".")[-1]
+        norm_key = leaf.lower().replace("-", "_")
+        pretty_key = _CLEAN_LABELS.get(
+            norm_key,
+            re.sub(r"([a-z])([A-Z])", r"\1 \2", leaf.replace("_", " ").replace("-", " ")).strip().title(),
+        )
+        if norm_key in {"datetime", "date_time", "timestamp"} and isinstance(v, str) and len(v) >= 10:
+            v = v[:10]
+        elif norm_key in {"field_id", "prefecture", "normalizedcrop"} and isinstance(v, str):
+            v = v.replace("_", " ").title()
+        elif norm_key in {"pm10", "pm25", "o3", "no2"} and isinstance(v, (int, float)):
+            v = f"{round(v, 1)} µg/m³"
+        elif norm_key == "areastremma" and isinstance(v, (int, float)):
+            v = f"{round(v / 10.0, 2)} ha"
+        elif norm_key == "yieldkgperstremma" and isinstance(v, (int, float)):
+            v = f"{round(v / 100.0, 1)} tons/ha"
+        elif isinstance(v, float):
             v = round(v, 2)
         human_clean[pretty_key] = v
+        if len(human_clean) >= 6:
+            break
 
     return {"raw_sample": safe_raw, "clean_sample": human_clean}
 
@@ -210,58 +249,126 @@ def _extract_pagination(
     return None
 
 
+_CORE_ID_COLUMNS: set[str] = {
+    "timestamp",
+    "date",
+    "time",
+    "year",
+    "fielduuid",
+    "field_uuid",
+    "prefecture",
+    "region",
+    "station",
+    "station_name",
+    "normalizedcrop",
+    "crop",
+    "varieties",
+    "lat",
+    "lon",
+    "latitude",
+    "longitude",
+}
+
+
+def _project_payload_columns(raw_payload: Any, columns: list[str] | None) -> Any:
+    """Keep only core ID/time columns plus columns requested for the current query."""
+    if not columns:
+        return raw_payload
+    wanted = [str(c).strip().lower() for c in columns if str(c).strip()]
+    if not wanted:
+        return raw_payload
+
+    records = extract_records(raw_payload)
+    if not records:
+        return raw_payload
+
+    projected: list[dict[str, Any]] = []
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        slim: dict[str, Any] = {}
+        for k, v in rec.items():
+            k_low = str(k).lower()
+            if k_low in _CORE_ID_COLUMNS or any(w in k_low for w in wanted):
+                slim[k] = v
+            elif isinstance(v, dict):
+                # Project nested dicts (e.g., measurements: {WATERMARK, RAINMM, ...})
+                nested_slim = {
+                    nk: nv
+                    for nk, nv in v.items()
+                    if str(nk).lower() in _CORE_ID_COLUMNS
+                    or any(w in str(nk).lower() or w in f"{k_low}.{str(nk).lower()}" for w in wanted)
+                }
+                if nested_slim:
+                    slim[k] = nested_slim
+        if slim:
+            projected.append(slim)
+
+    return projected if projected else raw_payload
+
+
 async def _fetch_and_normalize_one(
     client: DS2ConnectorClient,
     dataset: dict[str, Any],
     query_params: dict[str, Any] | None = None,
+    columns: list[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Fetch a single dataset via DS2ConnectorClient (with 60s TTL cache) and normalize its payload."""
     params = query_params or {}
-    cache_key = f"{dataset.get('id')}|{sorted(params.items())}"
+    norm_cols = tuple(sorted({str(c).strip().lower() for c in (columns or []) if str(c).strip()}))
+    cache_key = f"{dataset.get('id')}|{sorted(params.items())}|{norm_cols}"
     now = time.monotonic()
     cached = _FETCH_CACHE.get(cache_key)
     if cached is not None and (now - cached[0]) < _FETCH_CACHE_TTL_SECONDS:
         return cached[1], cached[2]
 
-    call_kwargs: dict[str, Any] = {}
-    if params:
-        try:
-            sig = inspect.signature(client.fetch_dataset)
-            accepts_var_kw = any(
-                p.kind == inspect.Parameter.VAR_KEYWORD
-                for p in sig.parameters.values()
-            )
-            if "query_params" in sig.parameters or accepts_var_kw:
-                call_kwargs["query_params"] = params
-            elif "params" in sig.parameters:
-                call_kwargs["params"] = params
-            else:
-                if "page" in params and "page" in sig.parameters:
-                    call_kwargs["page"] = params["page"]
-                if "pageSize" in params:
-                    if "page_size" in sig.parameters:
-                        call_kwargs["page_size"] = params["pageSize"]
-                    elif "pageSize" in sig.parameters:
-                        call_kwargs["pageSize"] = params["pageSize"]
-                if "fromTime" in params:
-                    if "from_time" in sig.parameters:
-                        call_kwargs["from_time"] = params["fromTime"]
-                    elif "fromTime" in sig.parameters:
-                        call_kwargs["fromTime"] = params["fromTime"]
-                if "toTime" in params:
-                    if "to_time" in sig.parameters:
-                        call_kwargs["to_time"] = params["toTime"]
-                    elif "toTime" in sig.parameters:
-                        call_kwargs["toTime"] = params["toTime"]
-        except (TypeError, ValueError):
-            pass
+    # Reuse raw fetch from unprojected cache if available to avoid extra HTTP calls
+    raw_cache_key = f"{dataset.get('id')}|{sorted(params.items())}|()"
+    raw_cached = _FETCH_CACHE.get(raw_cache_key)
+    if raw_cached is not None and (now - raw_cached[0]) < _FETCH_CACHE_TTL_SECONDS:
+        fetch_result = raw_cached[1]
+    else:
+        call_kwargs: dict[str, Any] = {}
+        if params:
+            try:
+                sig = inspect.signature(client.fetch_dataset)
+                accepts_var_kw = any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD
+                    for p in sig.parameters.values()
+                )
+                if "query_params" in sig.parameters or accepts_var_kw:
+                    call_kwargs["query_params"] = params
+                elif "params" in sig.parameters:
+                    call_kwargs["params"] = params
+                else:
+                    if "page" in params and "page" in sig.parameters:
+                        call_kwargs["page"] = params["page"]
+                    if "pageSize" in params:
+                        if "page_size" in sig.parameters:
+                            call_kwargs["page_size"] = params["pageSize"]
+                        elif "pageSize" in sig.parameters:
+                            call_kwargs["pageSize"] = params["pageSize"]
+                    if "fromTime" in params:
+                        if "from_time" in sig.parameters:
+                            call_kwargs["from_time"] = params["fromTime"]
+                        elif "fromTime" in sig.parameters:
+                            call_kwargs["fromTime"] = params["fromTime"]
+                    if "toTime" in params:
+                        if "to_time" in sig.parameters:
+                            call_kwargs["to_time"] = params["toTime"]
+                        elif "toTime" in sig.parameters:
+                            call_kwargs["toTime"] = params["toTime"]
+            except (TypeError, ValueError):
+                pass
 
-    fetch_result = await client.fetch_dataset(dataset, **call_kwargs)
-    if fetch_result.get("status") != "ok" or fetch_result.get("raw_payload") is None:
-        return fetch_result, None
+        fetch_result = await client.fetch_dataset(dataset, **call_kwargs)
+        if fetch_result.get("status") != "ok" or fetch_result.get("raw_payload") is None:
+            return fetch_result, None
+
     is_historical = str(dataset.get("dataset_type", "live")).strip().lower() == "historical"
+    payload_for_norm = _project_payload_columns(fetch_result["raw_payload"], columns)
     normalized = normalize_payload(
-        fetch_result["raw_payload"],
+        payload_for_norm,
         check_staleness=not is_historical,
     )
     _FETCH_CACHE[cache_key] = (now, fetch_result, normalized)
@@ -321,6 +428,7 @@ async def fetch_dataset(
     page_size: int | None = None,
     from_time: str | None = None,
     to_time: str | None = None,
+    columns: list[str] | None = None,
 ) -> dict[str, Any]:
     """Fetch and normalize a registered dataset, appending a structured tool trace."""
     query_params = _build_query_params(
@@ -359,7 +467,7 @@ async def fetch_dataset(
 
     client = DS2ConnectorClient()
     fetch_result, normalized = await _fetch_and_normalize_one(
-        client, dataset, query_params=query_params
+        client, dataset, query_params=query_params, columns=columns
     )
 
     endpoint = (
@@ -459,6 +567,7 @@ async def check_data_quality(
     page_size: int | None = None,
     from_time: str | None = None,
     to_time: str | None = None,
+    columns: list[str] | None = None,
 ) -> dict[str, Any]:
     """Fetch, normalize, and inspect data quality metrics for a registered dataset."""
     query_params = _build_query_params(
@@ -497,7 +606,7 @@ async def check_data_quality(
 
     client = DS2ConnectorClient()
     fetch_result, normalized = await _fetch_and_normalize_one(
-        client, dataset, query_params=query_params
+        client, dataset, query_params=query_params, columns=columns
     )
 
     endpoint = (
@@ -830,6 +939,7 @@ async def analyze_dataset(
     page_size: int | None = None,
     from_time: str | None = None,
     to_time: str | None = None,
+    columns: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run schema-agnostic profiling: distinct counts, optional filter, group-by, and top-N ranking."""
     query_params = _build_query_params(
@@ -861,7 +971,7 @@ async def analyze_dataset(
 
     client = DS2ConnectorClient()
     fetch_result, normalized = await _fetch_and_normalize_one(
-        client, dataset, query_params=query_params
+        client, dataset, query_params=query_params, columns=columns
     )
     endpoint = (
         fetch_result.get("endpoint")
@@ -895,7 +1005,8 @@ async def analyze_dataset(
         )
         return {"status": "error", "dataset_id": dataset["id"], "error": error_msg}
 
-    records = extract_records(fetch_result.get("raw_payload"))
+    projected_raw = _project_payload_columns(fetch_result.get("raw_payload"), columns)
+    records = extract_records(projected_raw)
     df = pd.json_normalize(records, sep=".") if records else pd.DataFrame()
 
     # Optional case-insensitive filter
@@ -1040,6 +1151,8 @@ async def execute_tool(
     page_size = args.get("pageSize", args.get("page_size"))
     from_time = args.get("fromTime", args.get("from_time"))
     to_time = args.get("toTime", args.get("to_time"))
+    raw_cols = args.get("columns")
+    columns = [str(c) for c in raw_cols] if isinstance(raw_cols, list) else None
 
     if name == "list_available_datasets":
         return await list_available_datasets(tool_trace)
@@ -1051,6 +1164,7 @@ async def execute_tool(
             page_size=page_size,
             from_time=from_time,
             to_time=to_time,
+            columns=columns,
         )
     if name == "check_data_quality":
         return await check_data_quality(
@@ -1060,6 +1174,7 @@ async def execute_tool(
             page_size=page_size,
             from_time=from_time,
             to_time=to_time,
+            columns=columns,
         )
     if name == "analyze_dataset":
         return await analyze_dataset(
@@ -1075,6 +1190,7 @@ async def execute_tool(
             page_size=page_size,
             from_time=from_time,
             to_time=to_time,
+            columns=columns,
         )
     if name == "compare_datasets":
         raw_ids = args.get("dataset_ids")
@@ -1130,6 +1246,16 @@ def build_gemini_tools() -> list[Any]:
         type=types.Type.STRING,
         description="Optional ISO-8601 end timestamp filter (e.g., '2026-12-04T23:59:59Z') for time-series DS2 offers.",
     )
+    columns_schema = types.Schema(
+        type=types.Type.ARRAY,
+        description=(
+            "Optional list of ONLY the metric column names needed for the user's question "
+            "(e.g., ['WATERMARK', 'RAINMM'] for watering/soil moisture, ['AIRTEMP'] for frost/heat, "
+            "['WINDSPEEDKMH', 'RAINMM', 'AIRTEMP'] for spraying, ['LEAFWET', 'AIRHUMID', 'AIRTEMP'] for disease risk). "
+            "Always pass this when answering focused questions so unrelated columns don't add noise or quality flags."
+        ),
+        items=types.Schema(type=types.Type.STRING),
+    )
 
     declarations = [
         types.FunctionDeclaration(
@@ -1155,6 +1281,7 @@ def build_gemini_tools() -> list[Any]:
                 type=types.Type.OBJECT,
                 properties={
                     "dataset_id": dataset_id_schema,
+                    "columns": columns_schema,
                     "page": page_schema,
                     "pageSize": page_size_schema,
                     "fromTime": from_time_schema,
@@ -1174,6 +1301,7 @@ def build_gemini_tools() -> list[Any]:
                 type=types.Type.OBJECT,
                 properties={
                     "dataset_id": dataset_id_schema,
+                    "columns": columns_schema,
                     "page": page_schema,
                     "pageSize": page_size_schema,
                     "fromTime": from_time_schema,
@@ -1196,6 +1324,7 @@ def build_gemini_tools() -> list[Any]:
                 type=types.Type.OBJECT,
                 properties={
                     "dataset_id": dataset_id_schema,
+                    "columns": columns_schema,
                     "group_by": types.Schema(
                         type=types.Type.STRING,
                         description="Optional column name to group records by (e.g., crop, year, station, prefecture).",

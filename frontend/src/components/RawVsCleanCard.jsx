@@ -58,7 +58,7 @@ export default function RawVsCleanCard({ preview }) {
       </div>
 
       {mode === 'clean' ? (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {cleanEntries.map(([label, value]) => (
             <div
               key={label}
@@ -68,7 +68,7 @@ export default function RawVsCleanCard({ preview }) {
                 {label}
               </div>
               <div
-                className="mt-1 text-sm font-semibold text-[#0F1F16] font-mono tabular-nums truncate leading-snug"
+                className="mt-1 text-sm font-semibold text-[#0F1F16] leading-snug break-words"
                 title={String(value ?? '—')}
               >
                 {value === null || value === undefined || value === ''

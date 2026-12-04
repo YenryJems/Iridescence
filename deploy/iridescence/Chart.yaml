@@ -1,0 +1,10 @@
+apiVersion: v2
+name: iridescence
+description: Iridescence Precision Agriculture AI Decision Copilot — DS2 IDT Hackathon HelmRelease Chart
+type: application
+version: 1.0.0
+appVersion: "0.0.1"
+
+annotations:
+  category: "Hackathon"
+  frontendUrlPrefix: "iridescencecomponent1"

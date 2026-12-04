@@ -101,7 +101,7 @@ export default function FieldOverviewView({
         ) : (
           <>
             {/* Full-Width Interactive Field Map with Filter Panel */}
-            <FarmFilterMap title={t.mapTitle} />
+            <FarmFilterMap title={t.mapTitle} language={language} />
 
             {/* Simple Field Status Cards */}
             <div className="space-y-3">
