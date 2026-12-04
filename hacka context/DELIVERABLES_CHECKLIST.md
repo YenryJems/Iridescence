@@ -6,39 +6,39 @@ Use this checklist to track every Core and Bonus deliverable required by the **D
 
 ## Track A — Core: Agent Module Alignment (`DS2Skellyton`)
 
-- [ ] **Per-offer URL & raw `Authorization` header support** in `backend/connector/client.py` (do not force `Bearer ` prefix; allow per-dataset `endpoint_url` and `auth_token_env`).
-- [ ] **Pagination & time-range query params** (`page`, `pageSize`, `fromTime`, `toTime`) supported in `backend/connector/client.py`, `backend/config/datasets.json`, and `backend/agent/tools.py`.
-- [ ] **Pagination metadata surfaced** (`page`, `pageSize`, `total`) in `tool_trace` summary when returned by a paginated DS2 offer.
-- [ ] **Live Gemini API configured** (`GEMINI_API_KEY` set in local `backend/.env`, `GEMINI_MODEL=gemini-4-hydrogen`, verified `mode: "gemini"` in `POST /api/chat`).
-- [ ] **Mock-mode fallback still works** (`USE_MOCK_DATA=true`) as an offline safety net during demo recording.
-- [ ] **Zero hardcoded pilot names/schemas** in `backend/agent/`, `backend/connector/normalizer.py`, and `frontend/src/`.
+- [x] **Per-offer URL & raw `Authorization` header support** in `backend/connector/client.py` (do not force `Bearer ` prefix; allow per-dataset `endpoint_url` and `auth_token_env`).
+- [x] **Pagination & time-range query params** (`page`, `pageSize`, `fromTime`, `toTime` + `limit`/`offset` mapping for Agronit) supported in `backend/connector/client.py`, `backend/config/datasets.json`, and `backend/agent/tools.py`.
+- [x] **Pagination metadata surfaced** (`page`, `pageSize`, `total`, `nextOffset`) in `tool_trace` summary when returned by a paginated DS2 offer.
+- [ ] **Live Gemini API configured** (`GEMINI_API_KEY` set in local `backend/.env`; verify live `mode: "gemini"` completes without 504 timeout in `POST /api/chat`).
+- [x] **Mock-mode fallback still works** (`USE_MOCK_DATA=true`) as an offline safety net during demo recording.
+- [x] **Zero hardcoded pilot names/schemas** in `backend/agent/`, `backend/connector/normalizer.py`, and `frontend/src/`.
 
 ---
 
 ## Track B — Core: DS2 Local Catalog Data Retrieval
 
-- [ ] Logged into **DS2 Portal** with hackathon-day credentials.
-- [ ] Opened **Dash -> Local Catalog -> Consumer -> My Acquired Assets**.
-- [ ] For each selected Data Offer:
-  - [ ] Clicked **Data Offer -> Request Access**.
-  - [ ] Selected **Use Saved Agreement -> Transfer with Saved Agreement -> Fetch Data**.
-  - [ ] Copied **Endpoint URL** and **Authorization Token** from **API Access Details**.
-  - [ ] Verified endpoint with `curl -X GET "<ENDPOINT_URL>?page=1&pageSize=100" -H "Authorization: <TOKEN>"`.
-  - [ ] Confirmed payload structure (flat array, nested object, or paginated `items`) normalizes cleanly in `normalizer.py`.
-- [ ] Stored all Authorization Tokens in local `backend/.env` only (never committed to git).
-- [ ] Registered all real pilot offers in `backend/config/datasets.json` with `"is_placeholder": false`.
-- [ ] Followed DS2 data retrieval best practices:
-  - [ ] No full-table downloads of large offers (capped `pageSize` at `100`–`200`).
-  - [ ] Used `fromTime`/`toTime` filters where supported.
-  - [ ] Avoided unnecessary repeated polling.
+- [x] Logged into **DS2 Portal** with hackathon-day credentials.
+- [x] Opened **Dash -> Local Catalog -> Consumer -> My Acquired Assets**.
+- [x] For each selected Data Offer (`Greek Soil & Weather`, `Greek Crop Yield`, `Greek Irrigation`, `Greek Air Quality V2`):
+  - [x] Clicked **Data Offer -> Request Access**.
+  - [x] Selected **Use Saved Agreement -> Transfer with Saved Agreement -> Fetch Data** (negotiated & saved new agreements where needed).
+  - [x] Copied **Endpoint URL** and **Authorization Token** from **API Access Details**.
+  - [x] Verified all 4 endpoints live (`HTTP 200 OK`) with verbatim `Authorization: <TOKEN>` and bounded pagination (`limit=100` / `page=1`).
+  - [x] Confirmed all 4 payload structures (`data[]`+`meta` and top-level JSON array) normalize cleanly in `normalizer.py`.
+- [x] Stored all Authorization Tokens in local `backend/.env` only (never committed to git).
+- [x] Registered all 4 real pilot offers in `backend/config/datasets.json` with `"is_placeholder": false`.
+- [x] Followed DS2 data retrieval best practices:
+  - [x] No full-table downloads of large offers (capped `limit` at `100` / `page=1`).
+  - [x] Supported `fromTime`/`toTime` (`start`/`end`) filters where supported.
+  - [x] Avoided unnecessary repeated polling.
 
 ---
 
 ## Track C — Core: End-to-End Functional Verification
 
-- [ ] `GET /api/health` returns `200 OK` with `use_mock_data: false`, `llm_configured: true`, and accurate `dataset_count`.
-- [ ] `GET /api/datasets` returns all real registered DS2 pilot offers.
-- [ ] Frontend dynamically renders all registered pilots and auto-generated quick-prompt chips.
+- [x] `GET /api/health` returns `200 OK` with `use_mock_data: false`, `llm_configured: true`, and accurate `dataset_count` (`4`).
+- [x] `GET /api/datasets` returns all 4 real registered DS2 pilot offers.
+- [x] Frontend (`iridescence-frontend`) builds cleanly with Leaflet and serves at `GET /` (`200 OK`), dynamically rendering registered pilots.
 - [ ] **Single-pilot query** returns accurate plain-language summary + populated `tool_trace` (endpoint, latency, quality score/flags, Table & JSON preview).
 - [ ] **Cross-pilot comparison query** fetches 2+ live DS2 offers and compares metrics/health side-by-side.
 - [ ] **Data quality audit** detects missing values, stale timestamps, or outliers on live data.

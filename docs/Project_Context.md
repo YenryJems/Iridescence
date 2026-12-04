@@ -1,6 +1,6 @@
 # Iridescence — Project Context: Precision Agriculture Decision Copilot
 
-> **Status:** Person 3 UI merged to `main`; Person 2 AI/Backend updates implemented on branch `din` (pending PR merge); Person 1 wiring the 4 target Greek pilot offers (`Greek Crop Yield Data`, `Greek Irrigation Data`, `Greek Soil and Weather Sensor Data`, `Greek Air Quality Data V2`).  
+> **Status:** All 3 core tracks complete — Person 3 UI merged to `main` (PR #1), Person 2 AI/Backend merged to `main` (PR #2), and Person 1 wired & live-verified all 4 target Greek DS2 Local Catalog offers (`agronit_greek_soil_weather`, `agronit_greek_crop_yield`, `agronit_greek_irrigation`, `agronit_greek_air_quality`) with `USE_MOCK_DATA=false`. Remaining: Bonus CONT Helm Chart/Marketplace packaging and 4-minute demo video.  
 > **Hackathon Track:** DS2 IDT Hackathon (`ds2-eu/HackathonDS2`) — Adaptable AI Agent Module over DS2 Local Catalog Data Offers.
 
 ---

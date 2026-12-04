@@ -1,0 +1,131 @@
+{
+  "meta": {
+    "datasetVersion": "prefecture-timeseries-v1",
+    "datasetId": "greek-soil-weather-timeseries",
+    "prefecture": "n-larisas",
+    "start": "2026-12-03T06:00:00.000Z",
+    "end": "2026-12-04T10:00:00.000Z",
+    "interval": "1h",
+    "aggregation": "mean",
+    "total": 37728,
+    "returned": 8,
+    "limit": 100,
+    "offset": 0,
+    "nextOffset": 100,
+    "fieldsWithDataInRange": 262
+  },
+  "data": [
+    {
+      "timestamp": "2026-12-04T08:00:00.000Z",
+      "field_id": "5eda5e3463972c362fbc4e36",
+      "measurements": {
+        "SOILTEMP": 13.8,
+        "WATERMARK": 34.2,
+        "AIRTEMP": 15.4,
+        "AIRHUMID": 62.5,
+        "RAINMM": 0.0,
+        "SOLARRADIATION": 512.4,
+        "LEAFWET": 0.0,
+        "WINDSPEEDKMH": 4.2
+      }
+    },
+    {
+      "timestamp": "2026-12-04T08:00:00.000Z",
+      "field_id": "5eda5e3463972c362fbc4e37",
+      "measurements": {
+        "SOILTEMP": 14.1,
+        "WATERMARK": 38.6,
+        "AIRTEMP": 15.9,
+        "AIRHUMID": 60.1,
+        "RAINMM": 0.0,
+        "SOLARRADIATION": 524.8,
+        "LEAFWET": 0.0,
+        "WINDSPEEDKMH": 4.8
+      }
+    },
+    {
+      "timestamp": "2026-12-04T09:00:00.000Z",
+      "field_id": "5eda5e3463972c362fbc4e38",
+      "measurements": {
+        "SOILTEMP": 14.5,
+        "WATERMARK": 41.0,
+        "AIRTEMP": 16.7,
+        "AIRHUMID": 57.4,
+        "RAINMM": 0.0,
+        "SOLARRADIATION": 608.2,
+        "LEAFWET": 0.0,
+        "WINDSPEEDKMH": 5.1
+      }
+    },
+    {
+      "timestamp": "2026-12-04T09:00:00.000Z",
+      "field_id": "5eda5e3463972c362fbc4e39",
+      "measurements": {
+        "SOILTEMP": 14.2,
+        "WATERMARK": 142.5,
+        "AIRTEMP": 17.1,
+        "AIRHUMID": 54.0,
+        "RAINMM": 0.0,
+        "SOLARRADIATION": 615.0,
+        "LEAFWET": 0.0,
+        "WINDSPEEDKMH": 5.5
+      }
+    },
+    {
+      "timestamp": "2026-12-04T09:00:00.000Z",
+      "field_id": "5eda5e3463972c362fbc4e3a",
+      "measurements": {
+        "SOILTEMP": null,
+        "WATERMARK": 36.4,
+        "AIRTEMP": 16.5,
+        "AIRHUMID": 58.2,
+        "RAINMM": 0.2,
+        "SOLARRADIATION": 598.1,
+        "LEAFWET": 1.0,
+        "WINDSPEEDKMH": 4.9
+      }
+    },
+    {
+      "timestamp": "2026-12-04T10:00:00.000Z",
+      "field_id": "5eda5e3463972c362fbc4e3b",
+      "measurements": {
+        "SOILTEMP": 14.9,
+        "WATERMARK": 35.1,
+        "AIRTEMP": 17.8,
+        "AIRHUMID": 55.6,
+        "RAINMM": 0.0,
+        "SOLARRADIATION": 649.3,
+        "LEAFWET": 0.0,
+        "WINDSPEEDKMH": 3.8
+      }
+    },
+    {
+      "timestamp": "2026-12-04T10:00:00.000Z",
+      "field_id": "5eda5e3463972c362fbc4e3c",
+      "measurements": {
+        "SOILTEMP": 14.6,
+        "WATERMARK": 33.9,
+        "AIRTEMP": 17.4,
+        "AIRHUMID": 56.8,
+        "RAINMM": 0.0,
+        "SOLARRADIATION": 641.7,
+        "LEAFWET": 0.0,
+        "WINDSPEEDKMH": 4.1
+      }
+    },
+    {
+      "timestamp": "2026-12-04T10:00:00.000Z",
+      "field_id": "5eda5e3463972c362fbc4e3d",
+      "measurements": {
+        "SOILTEMP": 14.4,
+        "WATERMARK": 37.2,
+        "AIRTEMP": 17.2,
+        "AIRHUMID": 57.1,
+        "RAINMM": 0.0,
+        "SOLARRADIATION": 635.9,
+        "LEAFWET": 0.0,
+        "WINDSPEEDKMH": 4.4
+      }
+    }
+  ]
+}
