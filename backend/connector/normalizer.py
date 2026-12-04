@@ -36,6 +36,217 @@ _TIMESTAMP_NAME_HINTS: tuple[str, ...] = (
 )
 
 _DATE_LIKE_RE = re.compile(r"[-/:T]")
+_MISSING_SENTINELS: tuple[float, ...] = (-9999.0, -999.0, -99999.0)
+_ENTITY_COL_HINTS: tuple[str, ...] = ("field_id", "fieldid", "station_id", "sensor_id", "node_id")
+_GROUP_COL_HINTS: tuple[str, ...] = ("normalizedcrop", "crop", "dbproject", "field_id", "fieldid", "station_id")
+
+
+def _extract_available_measurements_map(payload: Any) -> dict[str, set[str]]:
+    """Map field_id -> set of supported measurement keys from meta.sources[].availableMeasurements."""
+    if not isinstance(payload, dict):
+        return {}
+    meta = payload.get("meta")
+    if not isinstance(meta, dict):
+        return {}
+    sources = meta.get("sources")
+    if not isinstance(sources, list):
+        return {}
+    avail_map: dict[str, set[str]] = {}
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        fid = str(src.get("field_id") or src.get("fieldId") or "").strip()
+        avail = src.get("availableMeasurements")
+        if fid and isinstance(avail, list):
+            avail_map[fid] = {str(m).strip().upper() for m in avail if m}
+    return avail_map
+
+
+def _find_hint_column(columns: list[str], hints: tuple[str, ...]) -> str | None:
+    lower_map = {str(c).lower().rsplit(".", 1)[-1]: str(c) for c in columns}
+    for hint in hints:
+        if hint in lower_map:
+            return lower_map[hint]
+    return None
+
+
+def _compute_imputation_summary(
+    df: pd.DataFrame,
+    numeric_cols: list[str],
+    ts_col: str | None,
+    payload: Any,
+) -> dict[str, Any]:
+    """Non-destructive tiered statistical imputation (Time -> Ridge -> Stratified Group Median)."""
+    if not numeric_cols or df.empty:
+        return {
+            "strategy": "hybrid_time_ridge_group_median",
+            "total_missing_raw": 0,
+            "structural_omitted_count": 0,
+            "imputed_count": 0,
+            "remaining_missing_count": 0,
+            "columns": {},
+        }
+
+    cols = [str(c) for c in df.columns.tolist()]
+    entity_col = _find_hint_column(cols, _ENTITY_COL_HINTS)
+    group_col = _find_hint_column(cols, _GROUP_COL_HINTS)
+    avail_map = _extract_available_measurements_map(payload)
+
+    work = pd.DataFrame(index=df.index)
+    for col in numeric_cols:
+        work[col] = pd.to_numeric(df[col], errors="coerce").replace(
+            [np.inf, -np.inf, *_MISSING_SENTINELS], np.nan
+        )
+
+    # Precompute parsed timestamp for time-series interpolation
+    parsed_ts = _parse_timestamp_series(df[ts_col], ts_col) if ts_col else None
+    corr_matrix = work.corr(numeric_only=True) if len(numeric_cols) >= 2 else pd.DataFrame()
+
+    total_missing_raw = 0
+    total_structural = 0
+    total_imputed = 0
+    total_remaining = 0
+    col_reports: dict[str, dict[str, Any]] = {}
+
+    for col in numeric_cols:
+        raw_series = work[col]
+        missing_mask = raw_series.isna()
+        col_missing = int(missing_mask.sum())
+        if col_missing == 0:
+            continue
+        total_missing_raw += col_missing
+
+        # Structural omission mask (never impute metrics not supported by a field's hardware)
+        structural_mask = pd.Series(False, index=df.index)
+        if avail_map and entity_col and entity_col in df.columns:
+            leaf_upper = col.rsplit(".", 1)[-1].strip().upper()
+            structural_mask = missing_mask & df[entity_col].map(
+                lambda fid: str(fid) in avail_map and leaf_upper not in avail_map[str(fid)]
+            )
+
+        col_structural = int(structural_mask.sum())
+        total_structural += col_structural
+        eligible_mask = missing_mask & ~structural_mask
+        if not eligible_mask.any():
+            continue
+
+        filled = raw_series.copy()
+        methods_used: list[str] = []
+        uncertainties: list[float] = []
+
+        # Tier 1: Bounded time-series linear interpolation (limit=3) per entity
+        if parsed_ts is not None and parsed_ts.notna().sum() >= 3:
+            tmp = pd.DataFrame({"_ts": parsed_ts, "_val": filled})
+            if entity_col and entity_col in df.columns:
+                tmp["_ent"] = df[entity_col].astype(str)
+                tmp_sorted = tmp.sort_values(["_ent", "_ts"])
+                interp_vals = tmp_sorted.groupby("_ent", sort=False)["_val"].transform(
+                    lambda s: s.interpolate(method="linear", limit=3, limit_area="inside")
+                )
+            else:
+                tmp_sorted = tmp.sort_values("_ts")
+                interp_vals = tmp_sorted["_val"].interpolate(
+                    method="linear", limit=3, limit_area="inside"
+                )
+            interp_aligned = interp_vals.reindex(df.index)
+            t1_mask = eligible_mask & interp_aligned.notna()
+            if t1_mask.any():
+                filled.loc[t1_mask] = interp_aligned.loc[t1_mask]
+                methods_used.append("time_interpolation")
+                diffs = raw_series.dropna().diff().dropna()
+                if len(diffs) >= 2:
+                    uncertainties.append(float(1.96 * diffs.std(ddof=1) / math.sqrt(2.0)))
+
+        # Tier 2: Multivariate Ridge / linear regression from best correlated column (|r| >= 0.70)
+        rem_mask = eligible_mask & filled.isna()
+        if rem_mask.any() and not corr_matrix.empty and col in corr_matrix.columns:
+            corrs = corr_matrix[col].drop(labels=[col], errors="ignore").dropna()
+            if not corrs.empty:
+                best_pred = str(corrs.abs().idxmax())
+                best_r = float(abs(corrs[best_pred]))
+                if best_r >= 0.70:
+                    paired = work[[best_pred, col]].dropna()
+                    if len(paired) >= 6:
+                        x = paired[best_pred].to_numpy(dtype=float)
+                        y = paired[col].to_numpy(dtype=float)
+                        x_mean, y_mean = float(x.mean()), float(y.mean())
+                        var_x = float(((x - x_mean) ** 2).mean())
+                        cov_xy = float(((x - x_mean) * (y - y_mean)).mean())
+                        slope = cov_xy / (var_x + 1e-4)
+                        intercept = y_mean - slope * x_mean
+                        residuals = y - (slope * x + intercept)
+                        res_std = float(np.std(residuals, ddof=1)) if len(residuals) > 1 else 0.0
+
+                        can_pred = rem_mask & work[best_pred].notna()
+                        if can_pred.any():
+                            filled.loc[can_pred] = slope * work.loc[can_pred, best_pred] + intercept
+                            methods_used.append(f"ridge({best_pred.rsplit('.', 1)[-1]})")
+                            uncertainties.append(1.96 * res_std)
+
+        # Tier 3: Stratified group median (never global mean across mixed crops/stations)
+        rem_mask = eligible_mask & filled.isna()
+        if rem_mask.any() and group_col and group_col in df.columns:
+            grp_keys = df[group_col].astype(str)
+            grp_counts = raw_series.groupby(grp_keys).transform("count")
+            grp_medians = raw_series.groupby(grp_keys).transform("median")
+            t3_mask = rem_mask & (grp_counts >= 2) & grp_medians.notna()
+            if t3_mask.any():
+                filled.loc[t3_mask] = grp_medians.loc[t3_mask]
+                methods_used.append(f"group_median({group_col.rsplit('.', 1)[-1]})")
+                valid_raw = raw_series.dropna()
+                if len(valid_raw) >= 2:
+                    mad = float((valid_raw - valid_raw.median()).abs().median())
+                    uncertainties.append(1.96 * 1.4826 * mad)
+
+        col_imputed = int((eligible_mask & filled.notna()).sum())
+        col_remaining = int((eligible_mask & filled.isna()).sum())
+        total_imputed += col_imputed
+        total_remaining += col_remaining
+
+        if col_imputed > 0 or col_structural > 0:
+            raw_valid = raw_series.dropna()
+            imp_valid = filled.dropna()
+            col_reports[col] = {
+                "method": "+".join(methods_used) if methods_used else "unimputed",
+                "imputed_count": col_imputed,
+                "structural_omitted_count": col_structural,
+                "remaining_missing_count": col_remaining,
+                "raw_mean": _round_stat(raw_valid.mean()) if not raw_valid.empty else None,
+                "imputed_mean": _round_stat(imp_valid.mean()) if not imp_valid.empty else None,
+                "uncertainty_95": _round_stat(max(uncertainties)) if uncertainties else None,
+            }
+
+    return {
+        "strategy": "hybrid_time_ridge_group_median",
+        "total_missing_raw": total_missing_raw,
+        "structural_omitted_count": total_structural,
+        "imputed_count": total_imputed,
+        "remaining_missing_count": total_remaining,
+        "columns": col_reports,
+    }
+
+
+def _extract_prefectures(payload: Any) -> list[dict[str, str]]:
+    """Extract unique prefecture metadata (slug, name) from payload meta.sources when present."""
+    if not isinstance(payload, dict):
+        return []
+    meta = payload.get("meta")
+    if not isinstance(meta, dict):
+        return []
+    sources = meta.get("sources")
+    if not isinstance(sources, list):
+        return []
+    seen: dict[str, str] = {}
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        pref = src.get("prefecture")
+        if isinstance(pref, dict):
+            slug = str(pref.get("slug") or "").strip().lower()
+            name = str(pref.get("name") or slug).strip()
+            if slug and slug not in seen:
+                seen[slug] = name
+    return [{"slug": k, "name": v} for k, v in sorted(seen.items())]
 
 
 def _ensure_dict_list(items: list[Any]) -> list[dict[str, Any]]:
@@ -315,14 +526,20 @@ def _compute_quality_score(
     return score, status
 
 
-def normalize_payload(payload: Any, stale_hours: int = 48) -> dict[str, Any]:
-    """Flatten any JSON payload, compute numeric stats, and score data quality."""
+def normalize_payload(
+    payload: Any,
+    stale_hours: int = 48,
+    check_staleness: bool = True,
+) -> dict[str, Any]:
+    """Flatten any JSON payload, clean sentinel nulls, compute stats, and score quality."""
+    prefectures = _extract_prefectures(payload)
     records = extract_records(payload)
     if not records:
         return {
             "record_count": 0,
             "columns": [],
             "numeric_stats": {},
+            "prefectures": prefectures,
             "quality": {
                 "score": 0,
                 "status": "critical",
@@ -351,8 +568,16 @@ def normalize_payload(payload: Any, stale_hours: int = 48) -> dict[str, Any]:
             continue
 
         numeric = pd.to_numeric(series, errors="coerce").replace(
-            [np.inf, -np.inf], np.nan
+            [np.inf, -np.inf, *_MISSING_SENTINELS], np.nan
         )
+        sentinel_replaced = int(
+            pd.to_numeric(series, errors="coerce").isin(_MISSING_SENTINELS).sum()
+        )
+        if sentinel_replaced > 0:
+            df[col] = numeric
+            flags.append(
+                f"{sentinel_replaced} sentinel value(s) (-9999) treated as missing in column {col_name}"
+            )
         valid = numeric.dropna()
         if valid.empty:
             continue
@@ -386,26 +611,34 @@ def normalize_payload(payload: Any, stale_hours: int = 48) -> dict[str, Any]:
                 f"{col_missing_int} missing value(s) detected in column {col}"
             )
 
-    now_utc = datetime.now(timezone.utc)
-    cutoff = now_utc - timedelta(hours=stale_hours)
     stale_row_mask = pd.Series(False, index=df.index)
-
+    detected_ts_col: str | None = None
     for col in df.columns:
         col_name = str(col)
         parsed_ts = _parse_timestamp_series(df[col], col_name)
         if parsed_ts is None:
             continue
-
-        col_stale_mask = parsed_ts.notna() & (parsed_ts < cutoff)
-        col_stale_count = int(col_stale_mask.sum())
-        if col_stale_count > 0:
-            stale_row_mask = stale_row_mask | col_stale_mask
-            flags.append(
-                f"{col_stale_count} stale record(s) older than {stale_hours}h "
-                f"detected in column {col_name}"
-            )
+        if detected_ts_col is None:
+            detected_ts_col = col_name
+        if check_staleness:
+            now_utc = datetime.now(timezone.utc)
+            cutoff = now_utc - timedelta(hours=stale_hours)
+            col_stale_mask = parsed_ts.notna() & (parsed_ts < cutoff)
+            col_stale_count = int(col_stale_mask.sum())
+            if col_stale_count > 0:
+                stale_row_mask = stale_row_mask | col_stale_mask
+                flags.append(
+                    f"{col_stale_count} stale record(s) older than {stale_hours}h "
+                    f"detected in column {col_name}"
+                )
 
     stale_count = int(stale_row_mask.sum())
+    imputation = _compute_imputation_summary(
+        df=df,
+        numeric_cols=list(numeric_stats.keys()),
+        ts_col=detected_ts_col,
+        payload=payload,
+    )
     score, status = _compute_quality_score(
         record_count=record_count,
         column_count=len(columns),
@@ -424,6 +657,8 @@ def normalize_payload(payload: Any, stale_hours: int = 48) -> dict[str, Any]:
         "record_count": record_count,
         "columns": columns,
         "numeric_stats": numeric_stats,
+        "prefectures": prefectures,
+        "imputation": imputation,
         "quality": {
             "score": score,
             "status": status,

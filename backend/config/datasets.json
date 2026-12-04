@@ -3,6 +3,7 @@
   "datasets": [
     {
       "id": "agronit_greek_soil_weather",
+      "dataset_type": "live",
       "name": "Greek Soil & Weather Sensor Data (UTH / Agronit)",
       "region": "Greece — 14 Agricultural Prefectures (Larisa, Magnisia, Thessaloniki)",
       "region_centroid": [39.639, 22.419],
@@ -22,6 +23,7 @@
     },
     {
       "id": "agronit_greek_crop_yield",
+      "dataset_type": "historical",
       "name": "Greek Crop Yield Data (UTH / Agronit)",
       "region": "Greece — 264 Agricultural Fields (2020–2025)",
       "region_centroid": [39.639, 22.419],
@@ -41,6 +43,7 @@
     },
     {
       "id": "agronit_greek_irrigation",
+      "dataset_type": "historical",
       "name": "Greek Irrigation Data (UTH / Agronit)",
       "region": "Greece — 264 Agricultural Fields (2020–2025)",
       "region_centroid": [39.366, 22.942],
@@ -60,6 +63,7 @@
     },
     {
       "id": "agronit_greek_air_quality",
+      "dataset_type": "historical",
       "name": "Greek Air Quality Data V2 (UTH / Agronit)",
       "region": "Greece — 10 Monitoring Stations (Kozani, Patra, Volos, ...)",
       "region_centroid": [40.3006, 21.7889],
