@@ -1,38 +1,80 @@
 {
-  "_comment": "Declarative DS2 Pilot Dataset Registry. Replace these 3 placeholder entries with the 15 real DS2 pilot endpoints and DARC metadata at hackathon kick-off.",
+  "_comment": "Declarative DS2 Pilot Dataset Registry — All 4 entries are live UTH/Agronit Greek Precision Agriculture & Environmental DS2 Local Catalog Data Offers. Per-offer Authorization tokens are stored strictly in gitignored backend/.env.",
   "datasets": [
     {
-      "id": "pilot_agri_demo",
-      "name": "Example Pilot A — Smart Irrigation Telemetry",
-      "region": "Thessaly, GR (Placeholder)",
+      "id": "agronit_greek_soil_weather",
+      "name": "Greek Soil & Weather Sensor Data (UTH / Agronit)",
+      "region": "Greece — 14 Agricultural Prefectures (Larisa, Magnisia, Thessaloniki)",
+      "region_centroid": [39.639, 22.419],
       "domain": "agriculture",
-      "endpoint_path": "/api/v1/connector/data/pilot-agri-demo",
-      "agreement_id": "urn:ds2:agreement:placeholder-agri-001",
+      "endpoint_url": "https://ds2dataplane.idt.digiagro.ds2.agronit.gr/api/public",
+      "endpoint_path": "/api/public",
+      "agreement_id": "be2f368f-0230-4bdb-9d82-bcfd5317dd46",
+      "auth_token_env": "DS2_TOKEN_GREEK_SOIL_WEATHER",
+      "pagination_style": "limit_offset",
+      "default_query_params": {
+        "limit": 100,
+        "offset": 0
+      },
+      "mock_fixture_file": "agronit_greek_soil_weather.json",
+      "description": "Live DS2 Local Catalog hourly soil and weather sensor telemetry across 262 Greek agricultural fields (SOILTEMP, WATERMARK soil moisture tension, EVAPOTRANSPIRATION, RAINMM, AIRTEMP, AIRHUMID, LEAFWET, SOLARRADIATION).",
+      "is_placeholder": false
+    },
+    {
+      "id": "agronit_greek_crop_yield",
+      "name": "Greek Crop Yield Data (UTH / Agronit)",
+      "region": "Greece — 264 Agricultural Fields (2020–2025)",
+      "region_centroid": [39.639, 22.419],
+      "domain": "agriculture",
+      "endpoint_url": "https://ds2dataplane.idt.digiagro.ds2.agronit.gr/api/public",
+      "endpoint_path": "/api/public",
+      "agreement_id": "22d6be1b-dd22-4e9a-a7c5-087831752c45",
+      "auth_token_env": "DS2_TOKEN_GREEK_CROP_YIELD",
+      "pagination_style": "limit_offset",
+      "default_query_params": {
+        "limit": 100,
+        "offset": 0
+      },
       "mock_fixture_file": "pilot_agri_demo.json",
-      "description": "Placeholder agricultural sensor stream (soil moisture, ambient temperature, irrigation flow) for mock-mode testing prior to kick-off.",
-      "is_placeholder": true
+      "description": "Live DS2 Local Catalog annual crop yield records across 264 Greek fields (2020–2025): crop type, varieties, area in stremma, yield rate (kg/stremma), and total yield (kg).",
+      "is_placeholder": false
     },
     {
-      "id": "pilot_urban_air_demo",
-      "name": "Example Pilot B — Urban Air Quality Network",
-      "region": "Ljubljana, SI (Placeholder)",
-      "domain": "environment",
-      "endpoint_path": "/api/v1/connector/data/pilot-urban-air-demo",
-      "agreement_id": "urn:ds2:agreement:placeholder-air-002",
-      "mock_fixture_file": "pilot_urban_air_demo.json",
-      "description": "Placeholder urban environmental monitoring feed (PM2.5, NO2, humidity, station status) for mock-mode testing prior to kick-off.",
-      "is_placeholder": true
-    },
-    {
-      "id": "pilot_water_grid_demo",
-      "name": "Example Pilot C — Municipal Water Grid Sensors",
-      "region": "Cluj-Napoca, RO (Placeholder)",
+      "id": "agronit_greek_irrigation",
+      "name": "Greek Irrigation Data (UTH / Agronit)",
+      "region": "Greece — 264 Agricultural Fields (2020–2025)",
+      "region_centroid": [39.366, 22.942],
       "domain": "water",
-      "endpoint_path": "/api/v1/connector/data/pilot-water-grid-demo",
-      "agreement_id": "urn:ds2:agreement:placeholder-water-003",
+      "endpoint_url": "https://ds2dataplane.idt.digiagro.ds2.agronit.gr/api/public",
+      "endpoint_path": "/api/public",
+      "agreement_id": "04e5c8c4-1e7c-48fd-9c9c-d7bac9d101d3",
+      "auth_token_env": "DS2_TOKEN_GREEK_IRRIGATION",
+      "pagination_style": "limit_offset",
+      "default_query_params": {
+        "limit": 100,
+        "offset": 0
+      },
       "mock_fixture_file": "pilot_water_grid_demo.json",
-      "description": "Placeholder municipal distribution pressure, flow rate, and turbidity telemetry for mock-mode testing prior to kick-off.",
-      "is_placeholder": true
+      "description": "Live DS2 Local Catalog seasonal irrigation planning & 7,260 dated irrigation events across 264 Greek fields (2020–2025): allocated water volumes (m3), efficiency, ET0 totals, and crop season schedules.",
+      "is_placeholder": false
+    },
+    {
+      "id": "agronit_greek_air_quality",
+      "name": "Greek Air Quality Data V2 (UTH / Agronit)",
+      "region": "Greece — 10 Monitoring Stations (Kozani, Patra, Volos, ...)",
+      "region_centroid": [40.3006, 21.7889],
+      "domain": "environment",
+      "endpoint_url": "https://ds2dataplane.idt.digiagro.ds2.agronit.gr/api/public",
+      "endpoint_path": "/api/public",
+      "agreement_id": "5854ea8b-bf43-4f95-add7-05238251e636",
+      "auth_token_env": "DS2_TOKEN_GREEK_AIR_QUALITY",
+      "pagination_style": "page_size",
+      "default_query_params": {
+        "page": 1
+      },
+      "mock_fixture_file": "pilot_urban_air_demo.json",
+      "description": "Live DS2 Local Catalog hourly air quality monitoring across 10 Greek stations (2021–2025, 280,560 total rows): PM10, PM2.5, ozone (O3), and nitrogen dioxide (NO2).",
+      "is_placeholder": false
     }
   ]
 }
