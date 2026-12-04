@@ -5,10 +5,12 @@ import {
   exportMessageAsMarkdown,
   printMessageReport,
 } from '../utils/exportReport.js';
+import { getUiStrings } from '../utils/i18n.js';
 
 export default function ExportReportMenu({ message, meta }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
+  const t = getUiStrings(meta?.language || 'en');
 
   useEffect(() => {
     if (!open) return undefined;
@@ -40,7 +42,7 @@ export default function ExportReportMenu({ message, meta }) {
         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[#5B7063] hover:text-[#14532D] hover:bg-[#F4F7F5] text-xs font-medium transition-colors"
       >
         <Download className="h-3.5 w-3.5" />
-        <span>Export</span>
+        <span>{t.exportLabel}</span>
       </button>
 
       {open && (
@@ -58,7 +60,7 @@ export default function ExportReportMenu({ message, meta }) {
             className="w-full px-3 py-2 text-left text-xs font-medium text-[#0F1F16] hover:bg-[#F7FAF7] flex items-center gap-2 transition-colors"
           >
             <FileText className="h-3.5 w-3.5 text-[#15803D]" />
-            <span>Markdown (.md)</span>
+            <span>{t.exportMarkdown}</span>
           </button>
 
           <button
@@ -71,7 +73,7 @@ export default function ExportReportMenu({ message, meta }) {
             className="w-full px-3 py-2 text-left text-xs font-medium text-[#0F1F16] hover:bg-[#F7FAF7] flex items-center gap-2 transition-colors"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-[#15803D]" />
-            <span>Telemetry CSV (.csv)</span>
+            <span>{t.exportCsv}</span>
           </button>
 
           <button
@@ -84,7 +86,7 @@ export default function ExportReportMenu({ message, meta }) {
             className="w-full px-3 py-2 text-left text-xs font-medium text-[#0F1F16] hover:bg-[#F7FAF7] flex items-center gap-2 transition-colors"
           >
             <Printer className="h-3.5 w-3.5 text-[#15803D]" />
-            <span>Print / Save PDF</span>
+            <span>{t.exportPrint}</span>
           </button>
         </div>
       )}

@@ -151,10 +151,10 @@ export default function DataOffersView({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-[#0F1F16]">
-              Connected DS2 Local Catalog Offers
+              Connected Farm &amp; Environmental Data Sources
             </h2>
             <p className="text-xs text-[#42584B] mt-0.5">
-              Dynamically loaded from <code className="font-mono text-[#14532D]">GET /api/datasets</code>. Select offers to summarize, audit, or compare in Iridescence.
+              Select sources to summarize, check data health, or compare in Iridescence.
             </p>
           </div>
 
@@ -187,10 +187,13 @@ export default function DataOffersView({
           <div className="relative flex-1 max-w-md">
             <Search className="h-4 w-4 text-[#5B7063] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              id="offers-search"
+              name="offersSearch"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter offers by name, ID, region, or domain..."
+              placeholder="Filter sources by name, region, or domain..."
+              aria-label="Filter data sources"
               className="w-full rounded-xl border border-[#DCE5DE] bg-white pl-9 pr-3 py-2 text-xs sm:text-sm text-[#0F1F16] placeholder:text-[#5B7063] focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
             />
           </div>
@@ -303,16 +306,21 @@ export default function DataOffersView({
                     </p>
                   )}
 
-                  <div className="mt-3 pt-3 border-t border-[#DCE5DE] space-y-1.5 text-[11px]">
-                    <div className="font-mono text-[#14532D] bg-[#F7FAF7] border border-[#DCE5DE] rounded-lg px-2.5 py-1.5 truncate" title={endpointDisplay}>
-                      {endpointDisplay}
-                    </div>
-                    {ds.agreement_id && (
-                      <div className="font-mono text-[#5B7063] truncate" title={ds.agreement_id}>
-                        Agreement: {ds.agreement_id}
+                  <details className="mt-3 pt-2.5 border-t border-[#DCE5DE] text-[11px] text-[#5B7063]">
+                    <summary className="cursor-pointer select-none font-medium text-[#42584B] hover:text-[#14532D]">
+                      Technical connection details
+                    </summary>
+                    <div className="mt-2 space-y-1.5">
+                      <div className="font-mono text-[#14532D] bg-[#F7FAF7] border border-[#DCE5DE] rounded-lg px-2.5 py-1.5 truncate" title={endpointDisplay}>
+                        {endpointDisplay}
                       </div>
-                    )}
-                  </div>
+                      {ds.agreement_id && (
+                        <div className="font-mono text-[#5B7063] truncate" title={ds.agreement_id}>
+                          Agreement: {ds.agreement_id}
+                        </div>
+                      )}
+                    </div>
+                  </details>
 
                   <div className="mt-3.5 flex flex-wrap items-center gap-2">
                     <button
@@ -385,9 +393,11 @@ export default function DataOffersView({
             {/* Filter & Pagination Bar */}
             <div className="px-4 sm:px-5 py-2.5 border-b border-[#DCE5DE] bg-white flex flex-wrap items-center justify-between gap-2.5 shrink-0">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <label className="inline-flex items-center gap-1.5 text-[#42584B]">
+                <label htmlFor="inspect-page-size" className="inline-flex items-center gap-1.5 text-[#42584B]">
                   <span className="font-medium">Rows</span>
                   <select
+                    id="inspect-page-size"
+                    name="inspectPageSize"
                     value={inspectPageSize}
                     onChange={(e) => {
                       const nextSize = Number(e.target.value);
@@ -406,17 +416,23 @@ export default function DataOffersView({
                 </label>
 
                 <input
+                  id="inspect-from-time"
+                  name="inspectFromTime"
                   type="text"
                   value={inspectFromTime}
                   onChange={(e) => setInspectFromTime(e.target.value)}
                   placeholder="fromTime (ISO)"
+                  aria-label="From time (ISO)"
                   className="w-32 sm:w-36 rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] px-2.5 py-1 text-xs font-mono text-[#0F1F16] placeholder:text-[#5B7063]"
                 />
                 <input
+                  id="inspect-to-time"
+                  name="inspectToTime"
                   type="text"
                   value={inspectToTime}
                   onChange={(e) => setInspectToTime(e.target.value)}
                   placeholder="toTime (ISO)"
+                  aria-label="To time (ISO)"
                   className="w-32 sm:w-36 rounded-lg border border-[#DCE5DE] bg-[#F7FAF7] px-2.5 py-1 text-xs font-mono text-[#0F1F16] placeholder:text-[#5B7063]"
                 />
                 <button
